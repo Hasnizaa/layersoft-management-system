@@ -486,6 +486,7 @@
     "projects.color.ocean": "Ocean",
     "projects.color.orange": "Orange",
     "projects.color.plum": "Plum",
+    "projects.color.pink": "Pink",
     "projects.color.purple": "Purple",
     "projects.color.red": "Red",
     "projects.color.rose": "Rose",
@@ -517,6 +518,7 @@
     "projects.filter_member": "Member",
     "projects.initial_members": "Initial members",
     "projects.initial_members_hint": "You will be added as the board owner automatically.",
+    "projects.label_color": "Label color",
     "projects.label_created": "Label created.",
     "projects.label_deleted": "Label deleted.",
     "projects.label_name": "Label name",
@@ -593,5 +595,8 @@
     "status.issued": "Issued",
     "status.pending": "Pending",
     "status.rejected": "Rejected",
-    "status.void": "Void"
+    "status.void": "Void",
+    "uploads.invalid_extension": "The file has an invalid extension.",
+    "uploads.storage_failed": "The file could not be saved. Please try again.",
+    "uploads.unreadable_file": "The uploaded file could not be read. Please try again."
 }

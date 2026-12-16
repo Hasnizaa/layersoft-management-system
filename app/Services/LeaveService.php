@@ -13,11 +13,12 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class LeaveService
 {
+    public function __construct(private readonly UploadStorage $uploadStorage) {}
+
     /**
      * Calculate working days between two dates (excluding Saturday and Sunday).
      */
@@ -97,7 +98,7 @@ class LeaveService
         }
 
         $attachmentPath = $attachment
-            ? Storage::disk('local')->putFile('leave-attachments', $attachment)
+            ? $this->uploadStorage->store($attachment, 'leave-attachments')
             : null;
 
         $leaveRequest = LeaveRequest::create([
@@ -210,9 +211,7 @@ class LeaveService
      */
     public function cancel(LeaveRequest $leaveRequest): void
     {
-        if ($leaveRequest->attachment_path) {
-            Storage::disk('local')->delete($leaveRequest->attachment_path);
-        }
+        $this->uploadStorage->delete($leaveRequest->attachment_path);
 
         $leaveRequest->delete();
     }

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Board;
+use App\Models\BoardLabel;
 use App\Models\BoardList;
 use App\Models\Card;
 use App\Models\ModuleUser;
@@ -215,6 +216,148 @@ class ProjectModuleTest extends TestCase
             ->get(route('modules.project'))
             ->assertOk()
             ->assertDontSee(__('projects.create_board'));
+    }
+
+    public function test_card_move_uses_frontend_json_payload_and_persists_positions(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $board = $this->makeBoard($admin, ['name' => 'Move Board']);
+        $doing = BoardList::create(['board_id' => $board->id, 'name' => 'Doing', 'position' => 0]);
+        $review = BoardList::create(['board_id' => $board->id, 'name' => 'Review', 'position' => 1]);
+        $empty = BoardList::create(['board_id' => $board->id, 'name' => 'Empty', 'position' => 2]);
+
+        $alpha = Card::create(['board_list_id' => $doing->id, 'title' => 'Move-Alpha', 'position' => 0, 'created_by' => $admin->id]);
+        $bravo = Card::create(['board_list_id' => $doing->id, 'title' => 'Move-Bravo', 'position' => 1, 'created_by' => $admin->id]);
+        $charlie = Card::create(['board_list_id' => $doing->id, 'title' => 'Move-Charlie', 'position' => 2, 'created_by' => $admin->id]);
+
+        // Bentuk payload ini mesti sepadan dengan JSON yang dihantar oleh SortableJS onEnd.
+        $move = function (Card $card, BoardList $list, int $position) use ($admin): void {
+            $this->actingAs($admin)
+                ->postJson(route('projects.cards.move', $card), [
+                    'board_list_id' => $list->id,
+                    'position' => $position,
+                ])
+                ->assertOk()
+                ->assertJson(['ok' => true]);
+        };
+
+        $move($alpha, $review, 0);           // ke senarai lain (atas)
+        $move($charlie, $review, 0);         // ke senarai lain (atas, menolak kad lain)
+        $move($bravo, $empty, 0);            // ke senarai kosong
+        $this->assertSame(['Move-Bravo'], $empty->fresh()->cards()->pluck('title')->all());
+
+        $move($bravo, $review, 1);           // ke senarai lain (tengah)
+        $this->assertSame(['Move-Charlie', 'Move-Bravo', 'Move-Alpha'], $review->fresh()->cards()->orderBy('position')->pluck('title')->all());
+        $this->assertSame([], $empty->fresh()->cards()->pluck('title')->all());
+
+        $move($alpha, $review, 0);           // susun semula dalam senarai yang sama
+        $this->assertSame(['Move-Alpha', 'Move-Charlie', 'Move-Bravo'], $review->fresh()->cards()->orderBy('position')->pluck('title')->all());
+        $this->assertSame([0, 1, 2], $review->fresh()->cards()->orderBy('position')->pluck('position')->all());
+        $this->assertSame([], $doing->fresh()->cards()->pluck('title')->all());
+
+        $this->actingAs($admin)->get(route('projects.boards.show', $board))
+            ->assertOk()
+            ->assertSeeInOrder(['Move-Alpha', 'Move-Charlie', 'Move-Bravo']);
+    }
+
+    public function test_list_move_uses_frontend_json_payload_and_persists_positions(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $board = $this->makeBoard($admin);
+        $one = BoardList::create(['board_id' => $board->id, 'name' => 'List-One', 'position' => 0]);
+        $two = BoardList::create(['board_id' => $board->id, 'name' => 'List-Two', 'position' => 1]);
+        $three = BoardList::create(['board_id' => $board->id, 'name' => 'List-Three', 'position' => 2]);
+        $four = BoardList::create(['board_id' => $board->id, 'name' => 'List-Four', 'position' => 3]);
+
+        $this->actingAs($admin)
+            ->postJson(route('projects.lists.move', $four), ['position' => 0])
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+        $this->actingAs($admin)
+            ->postJson(route('projects.lists.move', $two), ['position' => 1])
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+
+        $this->assertSame(
+            ['List-Four', 'List-Two', 'List-One', 'List-Three'],
+            $board->lists()->orderBy('position')->pluck('name')->all()
+        );
+        $this->assertSame([0, 1, 2, 3], $board->lists()->orderBy('position')->pluck('position')->all());
+
+        $this->actingAs($admin)->get(route('projects.boards.show', $board))
+            ->assertOk()
+            ->assertSeeInOrder(['List-Four', 'List-Two', 'List-One', 'List-Three']);
+    }
+
+    public function test_projects_index_and_board_settings_show_all_configured_colors(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $board = $this->makeBoard($admin);
+
+        foreach (['index' => route('modules.project'), 'board' => route('projects.boards.show', $board)] as $url) {
+            $response = $this->actingAs($admin)->get($url)->assertOk();
+            foreach (config('projects.board_colors') as $key => $color) {
+                $response->assertSee($color['hex'], false)
+                    ->assertSee('value="'.$key.'"', false)
+                    ->assertSee(__($color['label_key']));
+            }
+        }
+    }
+
+    public function test_invalid_board_and_label_colors_are_rejected(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->post(route('projects.boards.store'), [
+            'name' => 'Invalid Color Board',
+            'color' => '#ff0000',
+        ])->assertSessionHasErrors('color');
+        $this->assertDatabaseMissing('boards', ['name' => 'Invalid Color Board']);
+
+        $board = $this->makeBoard($admin);
+        $this->actingAs($admin)->patch(route('projects.boards.update', $board), [
+            'color' => 'bg-brand-500',
+        ])->assertSessionHasErrors('color');
+
+        $this->actingAs($admin)->post(route('projects.boards.labels.store', $board), [
+            'name' => 'Bad Color',
+            'color' => 'javascript:alert(1)',
+        ])->assertSessionHasErrors('color');
+        $this->assertDatabaseMissing('board_labels', ['name' => 'Bad Color']);
+    }
+
+    public function test_board_and_label_colors_are_saved_and_displayed(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->post(route('projects.boards.store'), [
+            'name' => 'Colored Board',
+            'description' => 'Warna',
+            'color' => 'teal',
+            'template' => 'empty',
+        ])->assertRedirect();
+
+        $board = Board::where('name', 'Colored Board')->firstOrFail();
+        $this->assertSame('teal', $board->color);
+        $this->assertSame('#0f766e', $board->colorHex());
+        $this->assertSame('#ffffff', $board->textHex());
+
+        $this->actingAs($admin)->post(route('projects.boards.labels.store', $board), [
+            'name' => 'Priority',
+            'color' => 'pink',
+        ])->assertRedirect();
+
+        $label = BoardLabel::where('board_id', $board->id)->where('name', 'Priority')->firstOrFail();
+        $this->assertSame('pink', $label->color);
+        $this->assertSame('#ec4899', $label->colorHex());
+
+        $this->actingAs($admin)->get(route('modules.project'))
+            ->assertOk()
+            ->assertSee('#0f766e', false);
+        $this->actingAs($admin)->get(route('projects.boards.show', $board))
+            ->assertOk()
+            ->assertSee('#ec4899', false)
+            ->assertSee(__('projects.color.pink'));
     }
 
     public function test_translation_keys_are_in_sync(): void

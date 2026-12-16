@@ -25,15 +25,34 @@
     <div x-data="{
             tab: 'system',
             embedUrl: @js($googleCalendarEmbedUrl),
+            googleLoaded: false,
+            init() {
+                this.notifySystemShown();
+            },
+            showSystem() {
+                this.tab = 'system';
+                this.notifySystemShown();
+            },
+            showGoogle() {
+                this.tab = 'google';
+                this.googleLoaded = true;
+            },
+            notifySystemShown() {
+                this.$nextTick(() => {
+                    requestAnimationFrame(() => {
+                        window.dispatchEvent(new Event('calendar-system-shown'));
+                    });
+                });
+            },
         }" class="space-y-4">
         <div class="border-b border-gray-200">
             <nav class="-mb-px flex gap-6" aria-label="Tabs">
-                <button type="button" @click="tab='system'"
+                <button type="button" @click="showSystem()"
                     :class="tab==='system' ? 'border-brand-500 text-brand-600' : 'border-transparent text-ink hover:text-gray-900 hover:border-gray-300'"
                     class="whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium">
                     {{ __('calendar.system_tab') }}
                 </button>
-                <button type="button" @click="tab='google'; $nextTick(() => window.dispatchEvent(new Event('calendar-tab-shown')))"
+                <button type="button" @click="showGoogle()"
                     :class="tab==='google' ? 'border-brand-500 text-brand-600' : 'border-transparent text-ink hover:text-gray-900 hover:border-gray-300'"
                     class="whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium">
                     {{ __('calendar.google_tab') }}
@@ -69,7 +88,7 @@
                 @if ($googleCalendarEmbedUrl !== '')
                     <div class="rounded-lg overflow-hidden border border-gray-200 bg-white">
                         <iframe
-                            src="{{ $googleCalendarEmbedUrl }}"
+                            :src="googleLoaded ? embedUrl : null"
                             style="border:0" width="100%" height="700" frameborder="0" scrolling="no"
                             title="{{ __('calendar.google_tab') }}"
                             loading="lazy"

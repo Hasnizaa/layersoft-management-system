@@ -61,6 +61,13 @@ function initCalendar() {
     const el = document.getElementById('layersoft-calendar');
     if (!el || el.dataset.initialized === '1') return;
     el.dataset.initialized = '1';
+
+    // Jika navigasi SPA memasang semula halaman, bersihkan pendengar/instans lama.
+    if (typeof window.__layersoftCalendarCleanup === 'function') {
+        window.__layersoftCalendarCleanup();
+        delete window.__layersoftCalendarCleanup;
+    }
+
     const eventsUrl = el.dataset.eventsUrl;
     const locale = el.dataset.locale || 'en';
     const isAdmin = el.dataset.isAdmin === '1';
@@ -71,6 +78,59 @@ function initCalendar() {
     const detailModal = document.getElementById('calendar-detail-modal');
     const eventModal = document.getElementById('calendar-event-modal');
     const eventForm = document.getElementById('calendar-event-form');
+
+    const viewStorageKey = 'layersoft.calendar.view';
+    const supportedViews = ['dayGridMonth', 'timeGridWeek', 'listMonth'];
+    function savedView() {
+        try {
+            const view = localStorage.getItem(viewStorageKey);
+            return supportedViews.includes(view) ? view : 'dayGridMonth';
+        } catch {
+            return 'dayGridMonth';
+        }
+    }
+    function rememberView(view) {
+        if (!supportedViews.includes(view)) return;
+        try { localStorage.setItem(viewStorageKey, view); } catch { /* storan tidak tersedia */ }
+    }
+
+    let calendar = null;
+    let rendered = false;
+    let destroyed = false;
+    let lastWidth = 0;
+    let resizeObserver = null;
+
+    const isVisible = () => el.isConnected && el.getClientRects().length > 0 && el.clientWidth > 0;
+
+    function forceUpdateSize() {
+        if (!destroyed && rendered && isVisible()) calendar.updateSize();
+    }
+
+    function renderWhenVisible() {
+        // Jangan render semasa bekas disembunyikan (lebar 0) — itu punca grid runtuh.
+        if (destroyed || rendered || !isVisible()) return;
+        rendered = true;
+        calendar.render();
+        lastWidth = el.clientWidth;
+        requestAnimationFrame(() => forceUpdateSize());
+    }
+
+    function refreshSize(force = false) {
+        if (destroyed) return;
+        if (!rendered) { renderWhenVisible(); return; }
+        if (!isVisible()) return;
+        const width = el.clientWidth;
+        if (force || width !== lastWidth) {
+            lastWidth = width;
+            calendar.updateSize();
+        }
+    }
+
+    function onSystemShown() {
+        // Blade sudah guna $nextTick + requestAnimationFrame; satu rAF lagi
+        // mengelak updateSize() sebelum layout selesai.
+        requestAnimationFrame(() => refreshSize(true));
+    }
 
     function openDetail(event) {
         if (!detailModal) return;
@@ -128,11 +188,12 @@ function initCalendar() {
     }
     function closeEventModal() { eventModal?.classList.add('hidden'); }
     eventModal?.querySelectorAll('[data-close-event]').forEach(b => b.addEventListener('click', closeEventModal));
-    window.addEventListener('open-calendar-create', () => openEventForm(null));
+    function openCreateHandler() { if (!destroyed) openEventForm(null); }
+    window.addEventListener('open-calendar-create', openCreateHandler);
 
-    const calendar = new Calendar(el, {
+    calendar = new Calendar(el, {
         plugins: [dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin],
-        initialView: 'dayGridMonth',
+        initialView: savedView(),
         locale: locale === 'ms' ? msLocale : undefined,
         firstDay: 1, height: 'auto', navLinks: true, nowIndicator: true, dayMaxEvents: true,
         headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listMonth' },
@@ -146,10 +207,35 @@ function initCalendar() {
             if (url) { window.location.href = url; return; }
             openDetail(info.event);
         },
-        eventDidMount(info) { info.el.setAttribute('title', info.event.title); }
+        eventDidMount(info) { info.el.setAttribute('title', info.event.title); },
+        viewDidMount(info) {
+            rememberView(info.view.type);
+            requestAnimationFrame(() => forceUpdateSize());
+        }
     });
-    calendar.render();
-    window.addEventListener('calendar-tab-shown', () => calendar.updateSize());
+
+    window.addEventListener('calendar-system-shown', onSystemShown);
+    window.addEventListener('calendar-tab-shown', onSystemShown); // event lama untuk keserasian
+    window.addEventListener('resize', refreshSize);
+
+    if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => refreshSize());
+        resizeObserver.observe(el);
+    }
+
+    window.__layersoftCalendarCleanup = () => {
+        destroyed = true;
+        resizeObserver?.disconnect();
+        window.removeEventListener('calendar-system-shown', onSystemShown);
+        window.removeEventListener('calendar-tab-shown', onSystemShown);
+        window.removeEventListener('resize', refreshSize);
+        window.removeEventListener('open-calendar-create', openCreateHandler);
+        if (rendered) calendar.destroy();
+    };
+
+    // Paparan lalai sudah kelihatan → render sekarang; jika tersembunyi,
+    // ResizeObserver / event calendar-system-shown yang akan mencetusnya.
+    renderWhenVisible();
 }
 
 function projectBoard(config) {
@@ -183,12 +269,22 @@ function projectBoard(config) {
         saved() { this.toast(this.config.i18n?.saved || 'Saved'); },
         async jsonFetch(url, options = {}) {
             const res = await fetch(url, {
-                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': this.csrf(), 'X-Requested-With': 'XMLHttpRequest', ...(options.headers || {}) },
                 ...options,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': this.csrf(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(options.headers || {}),
+                },
             });
             if (!res.ok) {
                 let msg = this.config.i18n?.saveError || 'Error';
-                try { const j = await res.json(); msg = j.message || Object.values(j.errors || {})[0]?.[0] || msg; } catch (_) {}
+                try {
+                    const j = await res.json();
+                    const errors = j.errors ? Object.values(j.errors).flat() : [];
+                    msg = errors.join(' ') || j.message || msg;
+                } catch (_) {}
                 throw new Error(msg);
             }
             return res.json();
@@ -224,20 +320,47 @@ function projectBoard(config) {
             });
         },
         clearFilters() { this.filters = { q:'', member:'', label:'', due:'' }; this.applyFilters(); },
+        // Pulihkan DOM ke kedudukan asal jika server menolak perubahan (optimistic UI rollback).
+        restoreDomPosition(item, from, oldIndex, nextSibling = null) {
+            if (!item || !from) return;
+            const reference = nextSibling && nextSibling.parentElement === from
+                ? nextSibling
+                : (from.children[oldIndex] || null);
+            if (item.parentElement) item.parentElement.removeChild(item);
+            from.insertBefore(item, reference);
+        },
         initSortables() {
             if (!this.config.canManageContent || typeof Sortable === 'undefined') return;
             const listsEl = document.getElementById('board-lists');
             if (listsEl) {
                 Sortable.create(listsEl, {
                     animation: 150, handle: '.list-drag-handle', draggable: '.board-list', ghostClass: 'board-card-ghost', chosenClass: 'board-drop-active',
+                    onStart: (evt) => {
+                        evt.item._sortableRollback = { from: evt.from, next: evt.item.nextElementSibling };
+                    },
                     onEnd: async (evt) => {
+                        const snapshot = evt.item._sortableRollback || { from: evt.from, next: null };
+                        const rollback = () => this.restoreDomPosition(evt.item, snapshot.from, evt.oldIndex, snapshot.next);
+                        delete evt.item._sortableRollback;
                         if (evt.oldIndex === evt.newIndex) return;
-                        const listId = evt.item.dataset.listId;
-                        try {
-                            await this.jsonFetch(this.config.listMoveTemplate.replace('__ID__', listId), { method: 'POST', body: JSON.stringify({ position: evt.newIndex }) });
-                            this.saved();
+
+                        // Backend MoveListRequest menjangka JSON: { position } — 0-based dalam senarai papan.
+                        const listId = parseInt(evt.item.dataset.listId, 10);
+                        if (!listId) {
+                            rollback();
+                            this.toast(this.config.i18n?.saveError || 'Error', 'error');
+                            return;
                         }
-                        catch (e) { this.toast(e.message, 'error'); window.location.reload(); }
+                        try {
+                            await this.jsonFetch(this.config.listMoveTemplate.replace('__ID__', listId), {
+                                method: 'POST',
+                                body: JSON.stringify({ position: evt.newIndex }),
+                            });
+                            this.saved();
+                        } catch (e) {
+                            rollback();
+                            this.toast(e.message, 'error');
+                        }
                     }
                 });
             }
@@ -245,15 +368,42 @@ function projectBoard(config) {
                 Sortable.create(el, {
                     group: 'board-cards', animation: 150, draggable: '.board-card', ghostClass: 'board-card-ghost', chosenClass: 'board-drop-active',
                     delay: 150, delayOnTouchOnly: true, touchStartThreshold: 5,
+                    onStart: (evt) => {
+                        evt.item._sortableRollback = { from: evt.from, next: evt.item.nextElementSibling };
+                    },
                     onEnd: async (evt) => {
-                        const cardId = evt.item.dataset.cardId;
-                        const targetListId = evt.to.dataset.listId;
-                        if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
+                        // Backend MoveCardRequest menjangka JSON: { board_list_id, position }.
+                        // board_list_id = ID senarai sasaran (data-list-id pada .card-list);
+                        // position = indeks 0-based kad selepas drop dalam senarai tersebut.
+                        const snapshot = evt.item._sortableRollback || { from: evt.from, next: null };
+                        const rollback = () => this.restoreDomPosition(evt.item, snapshot.from, evt.oldIndex, snapshot.next);
+                        delete evt.item._sortableRollback;
+
+                        const cardId = parseInt(evt.item.dataset.cardId, 10);
+                        const targetEl = evt.to.closest('[data-list-id]') || evt.to;
+                        const targetListId = parseInt(targetEl.dataset.listId, 10);
+                        const position = evt.newIndex;
+                        if (evt.from === evt.to && evt.oldIndex === position) return;
+
+                        if (!cardId || !targetListId || !Number.isInteger(position) || position < 0) {
+                            rollback();
+                            this.toast(this.config.i18n?.saveError || 'Error', 'error');
+                            return;
+                        }
+
                         try {
-                            await this.jsonFetch(this.config.cardMoveTemplate.replace('__ID__', cardId), { method: 'POST', body: JSON.stringify({ board_list_id: parseInt(targetListId, 10), position: evt.newIndex }) });
+                            await this.jsonFetch(this.config.cardMoveTemplate.replace('__ID__', cardId), {
+                                method: 'POST',
+                                body: JSON.stringify({ board_list_id: targetListId, position: position }),
+                            });
+                            evt.item.dataset.listId = String(targetListId);
                             this.updateListCounts();
                             this.saved();
-                        } catch (e) { this.toast(e.message, 'error'); window.location.reload(); }
+                        } catch (e) {
+                            rollback();
+                            this.updateListCounts();
+                            this.toast(e.message, 'error');
+                        }
                     }
                 });
             });

@@ -38,10 +38,10 @@
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         @forelse($boards as $board)
             <a href="{{ route('projects.boards.show', $board) }}" class="group block rounded-2xl border border-gray-200 bg-white shadow-sm hover:shadow-md transition overflow-hidden">
-                <div class="h-20 px-4 py-3 flex items-start justify-between" style="background: {{ $board->colorHex() }};">
-                    <h3 class="text-base font-semibold text-white line-clamp-2">{{ $board->name }}</h3>
+                <div class="h-20 px-4 py-3 flex items-start justify-between" style="background-color: {{ $board->colorHex() }}; color: {{ $board->textHex() }};">
+                    <h3 class="text-base font-semibold line-clamp-2">{{ $board->name }}</h3>
                     @if($board->is_archived)
-                        <span class="rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">{{ __('projects.archived') }}</span>
+                        <span class="rounded-md bg-black/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">{{ __('projects.archived') }}</span>
                     @endif
                 </div>
                 <div class="p-4">
@@ -86,7 +86,7 @@
     @if($canCreate)
         <x-modal name="create-board" focusable>
             <form method="POST" action="{{ route('projects.boards.store') }}" class="p-6"
-                  x-data="{ color: @js(old('color', 'brand')), template: @js(old('template', 'basic')), saving: false }"
+                  x-data="{ template: @js(old('template', 'basic')), saving: false }"
                   x-on:submit="saving = true">
                 @csrf
                 <h2 class="text-lg font-semibold text-gray-900">{{ __('projects.create_board') }}</h2>
@@ -105,29 +105,10 @@
                     </div>
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>
-                            <x-input-label for="board_color" :value="__('projects.board_color')" />
-                            <input id="board_color" type="hidden" name="color" :value="color">
-                            <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label="{{ __('projects.board_color') }}">
-                                @foreach($boardColors as $key => $c)
-                                    <button
-                                        type="button"
-                                        @click='color = @js($key)'
-                                        :class='color === @js($key) ? "ring-2 ring-brand-500 ring-offset-2" : "ring-1 ring-gray-200 hover:ring-brand-300"'
-                                        :style='`background:${@js($c["bg"])}`'
-                                        :title='@js(__($c["label_key"]))'
-                                        class="relative h-10 w-10 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
-                                    >
-                                        <svg x-show='color === @js($key)' class="mx-auto h-5 w-5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
-                                        </svg>
-                                    </button>
-                                @endforeach
-                            </div>
-                            <div class="mt-1.5 text-xs font-medium text-ink">
-                                @foreach($boardColors as $key => $c)
-                                    <span x-show='color === @js($key)' x-cloak>{{ __($c['label_key']) }}</span>
-                                @endforeach
-                            </div>
+                            <x-input-label :value="__('projects.board_color')" />
+                            <x-color-picker name="color" :colors="$boardColors" :selected="old('color', 'brand')"
+                                            :label="__('projects.board_color')" class="mt-2" />
+                            <x-input-error :messages="$errors->get('color')" class="mt-2" />
                         </div>
                         <div>
                             <x-input-label :value="__('projects.template')" />

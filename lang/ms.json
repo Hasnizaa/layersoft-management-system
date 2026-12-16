@@ -486,6 +486,7 @@
     "projects.color.ocean": "Laut",
     "projects.color.orange": "Oren",
     "projects.color.plum": "Plum",
+    "projects.color.pink": "Merah Jambu",
     "projects.color.purple": "Ungu",
     "projects.color.red": "Merah",
     "projects.color.rose": "Mawar",
@@ -517,6 +518,7 @@
     "projects.filter_member": "Ahli",
     "projects.initial_members": "Ahli awal",
     "projects.initial_members_hint": "Anda akan ditambah sebagai pemilik papan secara automatik.",
+    "projects.label_color": "Warna label",
     "projects.label_created": "Label berjaya dicipta.",
     "projects.label_deleted": "Label telah dipadam.",
     "projects.label_name": "Nama label",
@@ -593,5 +595,8 @@
     "status.issued": "Diterbitkan",
     "status.pending": "Menunggu",
     "status.rejected": "Ditolak",
-    "status.void": "Batal (Void)"
+    "status.void": "Batal (Void)",
+    "uploads.invalid_extension": "Sambungan fail tidak sah.",
+    "uploads.storage_failed": "Fail tidak dapat disimpan. Sila cuba lagi.",
+    "uploads.unreadable_file": "Fail yang dimuat naik tidak boleh dibaca. Sila cuba lagi."
 }

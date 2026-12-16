@@ -100,7 +100,7 @@
         </div>
 
         {{-- Board header bar --}}
-        <div class="mb-4 rounded-2xl border border-gray-200/60 p-4 shadow-sm" style="background: linear-gradient(135deg, {{ $board->colorHex() }} 0%, {{ $board->colorHex() }}dd 100%);">
+        <div class="mb-4 rounded-2xl border border-gray-200/60 p-4 shadow-sm" style="background: linear-gradient(135deg, {{ $board->colorHex() }} 0%, {{ $board->colorHex() }}e6 100%); color: {{ $board->textHex() }};">
             <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div class="flex items-center gap-3 min-w-0">
                     @if($canManageBoard)
@@ -108,34 +108,34 @@
                             @csrf
                             @method('PATCH')
                             <input name="name" value="{{ old('name', $board->name) }}" maxlength="120"
-                                   class="w-full max-w-md rounded-lg border-white/30 bg-white/15 px-3 py-1.5 text-lg font-bold text-white placeholder-white/70 focus:border-white focus:ring-white/40"
+                                   class="w-full max-w-md rounded-lg border-white/30 bg-black/10 px-3 py-1.5 text-lg font-bold placeholder-white/70 focus:border-current focus:ring-current"
                                    onblur="if(this.value.trim() && this.value !== @js($board->name)) this.form.submit()"
                                    @keydown.enter.prevent="this.form.submit()"
                                    @keydown.escape.prevent='this.value = @js($board->name); this.blur()'>
                         </form>
                     @else
-                        <h2 class="text-xl font-bold text-white truncate">{{ $board->name }}</h2>
+                        <h2 class="text-xl font-bold truncate">{{ $board->name }}</h2>
                     @endif
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <div class="flex -space-x-2 mr-2">
                         @foreach($board->members->take(8) as $member)
-                            <div class="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-white/40 bg-white/20 text-[10px] font-bold text-white" title="{{ $member->name }}">
+                            <div class="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-white/40 bg-black/25 text-[10px] font-bold text-white" title="{{ $member->name }}">
                                 {{ collect(preg_split('/\s+/', trim($member->name)) ?: [])->filter()->take(2)->map(fn($p)=>mb_strtoupper(mb_substr($p,0,1)))->implode('') }}
                             </div>
                         @endforeach
                     </div>
                     @if($canManageMembers)
-                        <button type="button" @click="$dispatch('open-modal','manage-members')" class="inline-flex items-center rounded-lg bg-white/15 px-3 py-2 text-sm font-medium text-white hover:bg-white/25 border border-white/20">
+                        <button type="button" @click="$dispatch('open-modal','manage-members')" class="inline-flex items-center rounded-lg bg-black/20 px-3 py-2 text-sm font-medium text-white hover:bg-black/30 border border-white/20">
                             {{ __('projects.manage_members') }}
                         </button>
                     @endif
                     @if($canManageBoard)
-                        <button type="button" @click="$dispatch('open-modal','board-settings')" class="inline-flex items-center rounded-lg bg-white/15 px-3 py-2 text-sm font-medium text-white hover:bg-white/25 border border-white/20">
+                        <button type="button" @click="$dispatch('open-modal','board-settings')" class="inline-flex items-center rounded-lg bg-black/20 px-3 py-2 text-sm font-medium text-white hover:bg-black/30 border border-white/20">
                             {{ __('projects.board_settings') }}
                         </button>
                     @endif
-                    <button type="button" @click="$dispatch('open-modal','archived-items')" class="inline-flex items-center rounded-lg bg-white/15 px-3 py-2 text-sm font-medium text-white hover:bg-white/25 border border-white/20">
+                    <button type="button" @click="$dispatch('open-modal','archived-items')" class="inline-flex items-center rounded-lg bg-black/20 px-3 py-2 text-sm font-medium text-white hover:bg-black/30 border border-white/20">
                         {{ __('projects.archived_items') }}
                     </button>
                 </div>
@@ -670,12 +670,10 @@
                         <textarea id="settings_description" name="description" rows="3" class="mt-1.5 block w-full rounded-lg border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500">{{ $board->description }}</textarea>
                     </div>
                     <div>
-                        <x-input-label for="settings_color" :value="__('projects.board_color')" />
-                        <select id="settings_color" name="color" class="mt-1.5 block w-full rounded-lg border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500">
-                            @foreach($boardColors as $key => $color)
-                                <option value="{{ $key }}" @selected($board->color === $key)>{{ __($color['label_key']) }}</option>
-                            @endforeach
-                        </select>
+                        <x-input-label :value="__('projects.board_color')" />
+                        <x-color-picker name="color" :colors="$boardColors" :selected="$board->color"
+                                        :label="__('projects.board_color')" class="mt-2" />
+                        <x-input-error :messages="$errors->get('color')" class="mt-2" />
                     </div>
                     <div class="flex justify-end">
                         <x-button variant="primary" type="submit">{{ __('Save') }}</x-button>
@@ -692,11 +690,8 @@
                                     @method('PATCH')
                                     <input name="name" value="{{ $label->name }}" maxlength="50" placeholder="{{ __('projects.label_name') }}"
                                            class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
-                                    <select name="color" class="rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
-                                        @foreach($labelColors as $key => $c)
-                                            <option value="{{ $key }}" @selected($label->color === $key)>{{ __($c['label_key']) }}</option>
-                                        @endforeach
-                                    </select>
+                                    <x-color-picker name="color" :colors="$labelColors" :selected="$label->color"
+                                                    :label="__('projects.label_color')" class="max-w-[16rem]" />
                                     <x-button variant="secondary" size="sm" type="submit">{{ __('Save') }}</x-button>
                                 </form>
                                 <form method="POST" action="{{ route('projects.labels.destroy', $label) }}" onsubmit="return confirm(@js(__('projects.confirm_delete_label')))">
@@ -710,11 +705,8 @@
                     <form method="POST" action="{{ route('projects.boards.labels.store', $board) }}" class="mt-4 flex flex-col sm:flex-row gap-2">
                         @csrf
                         <input name="name" maxlength="50" placeholder="{{ __('projects.new_label_name') }}" class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
-                        <select name="color" class="rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
-                            @foreach($labelColors as $key => $c)
-                                <option value="{{ $key }}">{{ __($c['label_key']) }}</option>
-                            @endforeach
-                        </select>
+                        <x-color-picker name="color" :colors="$labelColors"
+                                        :label="__('projects.label_color')" class="max-w-[16rem]" />
                         <x-button variant="secondary" type="submit">{{ __('projects.add_label') }}</x-button>
                     </form>
                 </div>

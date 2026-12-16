@@ -31,7 +31,7 @@
     @if($labels->isNotEmpty())
         <div class="mb-2 flex flex-wrap gap-1 card-labels">
             @foreach($labels as $label)
-                <span class="inline-flex h-2.5 min-w-[2.25rem] rounded-full px-1.5" style="background: {{ $label->colorHex() }};" title="{{ $label->name }}"></span>
+                <span class="inline-flex h-2.5 min-w-[2.25rem] rounded-full px-1.5 ring-1 ring-black/5" style="background-color: {{ $label->colorHex() }}; color: {{ $label->textHex() }};" title="{{ $label->name }}"></span>
             @endforeach
         </div>
     @else

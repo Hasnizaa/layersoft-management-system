@@ -9,14 +9,18 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class MemoService
 {
     public function __construct(
         private readonly NumberSequenceService $numberSequenceService,
         private readonly HtmlSanitizer $htmlSanitizer,
+        private readonly UploadStorage $uploadStorage,
     ) {}
 
     /**
@@ -77,7 +81,7 @@ class MemoService
      */
     public function createUploadedMemo(User $uploader, array $data, UploadedFile $file): Memo
     {
-        $filePath = Storage::disk('local')->putFile('memos', $file);
+        $filePath = $this->uploadStorage->store($file, 'memos');
 
         return Memo::create([
             'ref_no' => $data['ref_no'],
@@ -150,7 +154,7 @@ class MemoService
             $memo->save();
 
             if ($oldPath && $oldPath !== $newPath) {
-                Storage::disk('local')->delete($oldPath);
+                $this->uploadStorage->delete($oldPath);
             }
 
             return $memo->refresh();
@@ -158,10 +162,8 @@ class MemoService
 
         $filePath = $memo->file_path;
         if ($file instanceof UploadedFile) {
-            if ($filePath) {
-                Storage::disk('local')->delete($filePath);
-            }
-            $filePath = Storage::disk('local')->putFile('memos', $file);
+            $this->uploadStorage->delete($filePath);
+            $filePath = $this->uploadStorage->store($file, 'memos');
         }
 
         $memo->update([
@@ -184,16 +186,28 @@ class MemoService
             'company' => config('company'),
         ])->setPaper('a4');
 
-        Storage::disk('local')->put($filename, $pdf->output());
+        try {
+            $written = Storage::disk('local')->put($filename, $pdf->output());
+        } catch (Throwable $exception) {
+            Log::error('upload.memo_pdf_failed', ['path' => $filename, 'error' => $exception->getMessage()]);
+            throw ValidationException::withMessages([
+                'file' => __('uploads.storage_failed'),
+            ]);
+        }
+
+        if ($written === false) {
+            Log::error('upload.memo_pdf_failed', ['path' => $filename]);
+            throw ValidationException::withMessages([
+                'file' => __('uploads.storage_failed'),
+            ]);
+        }
 
         return $filename;
     }
 
     public function deleteMemo(Memo $memo): void
     {
-        if ($memo->file_path) {
-            Storage::disk('local')->delete($memo->file_path);
-        }
+        $this->uploadStorage->delete($memo->file_path);
 
         $memo->delete();
     }

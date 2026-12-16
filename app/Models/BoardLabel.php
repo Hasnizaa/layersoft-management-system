@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ColorService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -22,11 +23,11 @@ class BoardLabel extends Model
 
     public function colorHex(): string
     {
-        return (string) (config('projects.label_colors.'.$this->color.'.bg') ?? config('projects.label_colors.blue.bg', '#3b82f6'));
+        return ColorService::hex(config('projects.label_colors.'.$this->color), '#3b82f6');
     }
 
     public function textHex(): string
     {
-        return (string) (config('projects.label_colors.'.$this->color.'.text') ?? '#1e3a8a');
+        return ColorService::textHex($this->colorHex());
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ColorService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -74,11 +75,28 @@ class Board extends Model
         return $query->where('is_archived', false);
     }
 
+    /**
+     * Kek lama sebelum palet diselaraskan; hanya untuk paparan board sedia ada.
+     */
+    private const LEGACY_COLOR_HEX = [
+        'ocean' => '#0f766e',
+        'forest' => '#16a34a',
+        'indigo' => '#7c3aed',
+        'plum' => '#7c3aed',
+        'rose' => '#db2777',
+        'amber' => '#ea580c',
+    ];
+
     public function colorHex(): string
     {
         $colors = (array) config('projects.board_colors', []);
-        $value = $colors[$this->color] ?? $colors['brand'] ?? '#0ea5e9';
+        $fallback = self::LEGACY_COLOR_HEX[$this->color] ?? '#c8102e';
 
-        return is_array($value) ? (string) ($value['bg'] ?? '#0ea5e9') : (string) $value;
+        return ColorService::hex($colors[$this->color] ?? null, $fallback);
+    }
+
+    public function textHex(): string
+    {
+        return ColorService::textHex($this->colorHex());
     }
 }

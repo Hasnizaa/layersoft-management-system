@@ -4,28 +4,30 @@ return [
     // Whether non-admin users may create boards (creator becomes owner).
     'users_can_create_boards' => false,
 
-    // Board background palette (keys stored in DB). Colors aligned with Layersoft theme.
+    // Board background palette. Keys (not raw hex) are stored in DB and validated by Form Requests.
     'board_colors' => [
-        'slate' => ['label_key' => 'projects.color.slate', 'bg' => '#475569', 'text' => '#ffffff'],
-        'brand' => ['label_key' => 'projects.color.brand', 'bg' => '#c8102e', 'text' => '#ffffff'],
-        'ocean' => ['label_key' => 'projects.color.ocean', 'bg' => '#0f766e', 'text' => '#ffffff'],
-        'forest' => ['label_key' => 'projects.color.forest', 'bg' => '#15803d', 'text' => '#ffffff'],
-        'indigo' => ['label_key' => 'projects.color.indigo', 'bg' => '#4f46e5', 'text' => '#ffffff'],
-        'plum' => ['label_key' => 'projects.color.plum', 'bg' => '#7e22ce', 'text' => '#ffffff'],
-        'rose' => ['label_key' => 'projects.color.rose', 'bg' => '#be123c', 'text' => '#ffffff'],
-        'amber' => ['label_key' => 'projects.color.amber', 'bg' => '#b45309', 'text' => '#ffffff'],
+        'brand' => ['hex' => '#c8102e', 'label_key' => 'projects.color.brand'],
+        'slate' => ['hex' => '#2b2b2b', 'label_key' => 'projects.color.slate'],
+        'blue' => ['hex' => '#2563eb', 'label_key' => 'projects.color.blue'],
+        'green' => ['hex' => '#16a34a', 'label_key' => 'projects.color.green'],
+        'orange' => ['hex' => '#ea580c', 'label_key' => 'projects.color.orange'],
+        'purple' => ['hex' => '#7c3aed', 'label_key' => 'projects.color.purple'],
+        'teal' => ['hex' => '#0f766e', 'label_key' => 'projects.color.teal'],
+        'pink' => ['hex' => '#db2777', 'label_key' => 'projects.color.pink'],
     ],
 
-    // Label color palette.
+    // Label color palette (separate from board colors).
     'label_colors' => [
-        'green' => ['label_key' => 'projects.color.green', 'bg' => '#22c55e', 'text' => '#14532d'],
-        'yellow' => ['label_key' => 'projects.color.yellow', 'bg' => '#eab308', 'text' => '#713f12'],
-        'orange' => ['label_key' => 'projects.color.orange', 'bg' => '#f97316', 'text' => '#7c2d12'],
-        'red' => ['label_key' => 'projects.color.red', 'bg' => '#ef4444', 'text' => '#7f1d1d'],
-        'purple' => ['label_key' => 'projects.color.purple', 'bg' => '#a855f7', 'text' => '#581c87'],
-        'blue' => ['label_key' => 'projects.color.blue', 'bg' => '#3b82f6', 'text' => '#1e3a8a'],
-        'teal' => ['label_key' => 'projects.color.teal', 'bg' => '#14b8a6', 'text' => '#134e4a'],
-        'gray' => ['label_key' => 'projects.color.gray', 'bg' => '#94a3b8', 'text' => '#1f2937'],
+        'green' => ['hex' => '#22c55e', 'label_key' => 'projects.color.green'],
+        'yellow' => ['hex' => '#eab308', 'label_key' => 'projects.color.yellow'],
+        'orange' => ['hex' => '#f97316', 'label_key' => 'projects.color.orange'],
+        'red' => ['hex' => '#ef4444', 'label_key' => 'projects.color.red'],
+        'purple' => ['hex' => '#a855f7', 'label_key' => 'projects.color.purple'],
+        'blue' => ['hex' => '#3b82f6', 'label_key' => 'projects.color.blue'],
+        'teal' => ['hex' => '#14b8a6', 'label_key' => 'projects.color.teal'],
+        'gray' => ['hex' => '#94a3b8', 'label_key' => 'projects.color.gray'],
+        'pink' => ['hex' => '#ec4899', 'label_key' => 'projects.color.pink'],
+        'indigo' => ['hex' => '#6366f1', 'label_key' => 'projects.color.indigo'],
     ],
 
     // Default list templates.

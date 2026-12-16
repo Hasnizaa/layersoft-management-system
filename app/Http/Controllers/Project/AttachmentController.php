@@ -8,16 +8,20 @@ use App\Models\Card;
 use App\Models\CardAttachment;
 use App\Services\ActivityLogger;
 use App\Services\CardService;
+use App\Services\UploadStorage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AttachmentController extends Controller
 {
-    public function __construct(private readonly ActivityLogger $activity, private readonly CardService $cardService) {}
+    public function __construct(
+        private readonly ActivityLogger $activity,
+        private readonly CardService $cardService,
+        private readonly UploadStorage $uploadStorage,
+    ) {}
 
     public function store(StoreAttachmentRequest $request, Card $card): JsonResponse
     {
@@ -25,10 +29,8 @@ class AttachmentController extends Controller
         Gate::authorize('update', $card);
 
         $file = $request->file('file');
-        $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'bin');
-        $name = Str::uuid()->toString().'.'.$ext;
         $dir = 'project-attachments/'.$card->boardList->board_id;
-        $path = $file->storeAs($dir, $name, 'local');
+        $path = $this->uploadStorage->store($file, $dir);
 
         $attachment = $card->attachments()->create([
             'user_id' => $request->user()->id,
@@ -81,7 +83,7 @@ class AttachmentController extends Controller
             // allow board member to delete? spec states "buang lampiran" generally - restrict to uploader/admin for safety
             abort(403);
         }
-        Storage::disk('local')->delete($attachment->path);
+        $this->uploadStorage->delete($attachment->path);
         $name = $attachment->original_name;
         $attachment->delete();
         $this->activity->log($card->boardList->board, $request->user(), 'attachment.removed', $card, ['title' => $card->title, 'file' => $name]);

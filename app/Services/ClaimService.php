@@ -9,11 +9,12 @@ use App\Notifications\ClaimSubmittedNotification;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class ClaimService
 {
+    public function __construct(private readonly UploadStorage $uploadStorage) {}
+
     /**
      * Create a new claim with items and notify active admins.
      *
@@ -37,7 +38,7 @@ class ClaimService
             foreach ($items as $index => $itemData) {
                 $uploadedFile = $itemFiles[$index]['receipt'] ?? null;
                 $receiptPath = $uploadedFile instanceof UploadedFile
-                    ? Storage::disk('local')->putFile('claim-receipts', $uploadedFile)
+                    ? $this->uploadStorage->store($uploadedFile, 'claim-receipts')
                     : null;
 
                 $claim->items()->create([
@@ -85,10 +86,8 @@ class ClaimService
 
                 $uploadedFile = $itemFiles[$index]['receipt'] ?? null;
                 if ($uploadedFile instanceof UploadedFile) {
-                    if ($receiptPath) {
-                        Storage::disk('local')->delete($receiptPath);
-                    }
-                    $receiptPath = Storage::disk('local')->putFile('claim-receipts', $uploadedFile);
+                    $this->uploadStorage->delete($receiptPath);
+                    $receiptPath = $this->uploadStorage->store($uploadedFile, 'claim-receipts');
                 }
 
                 if ($receiptPath) {
@@ -104,7 +103,7 @@ class ClaimService
 
             foreach ($existingItems as $oldItem) {
                 if ($oldItem->receipt_path && ! in_array($oldItem->receipt_path, $retainedPaths, true)) {
-                    Storage::disk('local')->delete($oldItem->receipt_path);
+                    $this->uploadStorage->delete($oldItem->receipt_path);
                 }
             }
 
@@ -129,9 +128,7 @@ class ClaimService
         $claim->load('items');
 
         foreach ($claim->items as $item) {
-            if ($item->receipt_path) {
-                Storage::disk('local')->delete($item->receipt_path);
-            }
+            $this->uploadStorage->delete($item->receipt_path);
         }
 
         $claim->delete();
