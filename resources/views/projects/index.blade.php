@@ -1,0 +1,182 @@
+﻿<x-app-layout>
+    <x-slot name="header">
+        <h1 class="text-lg font-semibold text-gray-900">{{ __('projects.title') }}</h1>
+    </x-slot>
+
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-6">
+        <div>
+            <h2 class="text-2xl font-bold tracking-tight text-gray-900">{{ __('projects.title') }}</h2>
+            <p class="mt-1 text-sm text-ink">{{ __('projects.subtitle') }}</p>
+        </div>
+        @if($canCreate)
+            <div x-data>
+                <x-button variant="primary" type="button" x-on:click="$dispatch('open-modal', 'create-board')">
+                    {{ __('projects.create_board') }}
+                </x-button>
+            </div>
+        @endif
+    </div>
+
+    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="inline-flex rounded-lg border border-gray-200 bg-white p-1 shadow-sm">
+            <a href="{{ route('modules.project', ['tab' => 'active', 'search' => $search]) }}"
+               class="rounded-md px-4 py-2 text-sm font-medium {{ !$archived ? 'bg-brand-50 text-brand-700' : 'text-ink hover:text-gray-900' }}">
+                {{ __('projects.active') }}
+            </a>
+            <a href="{{ route('modules.project', ['tab' => 'archived', 'search' => $search]) }}"
+               class="rounded-md px-4 py-2 text-sm font-medium {{ $archived ? 'bg-brand-50 text-brand-700' : 'text-ink hover:text-gray-900' }}">
+                {{ __('projects.archived') }}
+            </a>
+        </div>
+        <form method="GET" action="{{ route('modules.project') }}" class="flex items-center gap-2 w-full sm:w-auto">
+            <input type="hidden" name="tab" value="{{ $archived ? 'archived' : 'active' }}">
+            <x-text-input name="search" :value="$search" :placeholder="__('projects.search_placeholder')" class="w-full sm:w-72" />
+            <x-button variant="secondary" type="submit">{{ __('Search') }}</x-button>
+        </form>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        @forelse($boards as $board)
+            <a href="{{ route('projects.boards.show', $board) }}" class="group block rounded-2xl border border-gray-200 bg-white shadow-sm hover:shadow-md transition overflow-hidden">
+                <div class="h-20 px-4 py-3 flex items-start justify-between" style="background: {{ $board->colorHex() }};">
+                    <h3 class="text-base font-semibold text-white line-clamp-2">{{ $board->name }}</h3>
+                    @if($board->is_archived)
+                        <span class="rounded-md bg-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">{{ __('projects.archived') }}</span>
+                    @endif
+                </div>
+                <div class="p-4">
+                    @if($board->description)
+                        <p class="text-sm text-ink line-clamp-2">{{ $board->description }}</p>
+                    @else
+                        <p class="text-sm text-muted">{{ __('projects.no_description') }}</p>
+                    @endif
+                    <div class="mt-4 flex items-center justify-between text-xs text-ink">
+                        <span>{{ trans_choice('projects.cards_count', (int) $board->active_cards_count, ['count' => (int) $board->active_cards_count]) }}</span>
+                        <span>{{ trans_choice('projects.members_count', (int) $board->members_count, ['count' => (int) $board->members_count]) }}</span>
+                    </div>
+                </div>
+            </a>
+        @empty
+            <div class="sm:col-span-2 xl:col-span-3">
+                <div class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-300 bg-white/70 px-6 py-14 text-center">
+                    <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+                        <svg class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5v12.5H3.75V6.75Zm4.5 0v12.5m0-9.75h9" />
+                        </svg>
+                    </div>
+                    <p class="mt-4 text-base font-semibold text-gray-900">{{ __('projects.no_boards') }}</p>
+                    @if($canCreate)
+                        <p class="mt-1 max-w-sm text-sm text-ink">{{ __('projects.create_board_subtitle') }}</p>
+                        <x-button variant="primary" size="lg" type="button" class="mt-5"
+                                  x-on:click="$dispatch('open-modal', 'create-board')">
+                            {{ __('projects.create_first_board') }}
+                        </x-button>
+                    @else
+                        <p class="mt-1 max-w-sm text-sm text-ink">{{ __('projects.no_board_access') }}</p>
+                    @endif
+                </div>
+            </div>
+        @endforelse
+    </div>
+
+    @if($boards->hasPages())
+        <div class="mt-6">{{ $boards->links() }}</div>
+    @endif
+
+    @if($canCreate)
+        <x-modal name="create-board" focusable>
+            <form method="POST" action="{{ route('projects.boards.store') }}" class="p-6"
+                  x-data="{ color: @js(old('color', 'brand')), template: @js(old('template', 'basic')), saving: false }"
+                  x-on:submit="saving = true">
+                @csrf
+                <h2 class="text-lg font-semibold text-gray-900">{{ __('projects.create_board') }}</h2>
+                <p class="mt-1 text-sm text-ink">{{ __('projects.create_board_subtitle') }}</p>
+
+                <div class="mt-5 space-y-4">
+                    <div>
+                        <x-input-label for="board_name" :value="__('projects.board_name')" />
+                        <x-text-input id="board_name" name="name" type="text" class="mt-1.5 block w-full" :value="old('name')" required maxlength="120" />
+                        <x-input-error :messages="$errors->get('name')" class="mt-2" />
+                    </div>
+                    <div>
+                        <x-input-label for="board_description" :value="__('projects.description')" />
+                        <textarea id="board_description" name="description" rows="2" class="mt-1.5 block w-full rounded-lg border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500">{{ old('description') }}</textarea>
+                        <x-input-error :messages="$errors->get('description')" class="mt-2" />
+                    </div>
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <x-input-label for="board_color" :value="__('projects.board_color')" />
+                            <input id="board_color" type="hidden" name="color" :value="color">
+                            <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label="{{ __('projects.board_color') }}">
+                                @foreach($boardColors as $key => $c)
+                                    <button
+                                        type="button"
+                                        @click='color = @js($key)'
+                                        :class='color === @js($key) ? "ring-2 ring-brand-500 ring-offset-2" : "ring-1 ring-gray-200 hover:ring-brand-300"'
+                                        :style='`background:${@js($c["bg"])}`'
+                                        :title='@js(__($c["label_key"]))'
+                                        class="relative h-10 w-10 rounded-lg transition focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
+                                    >
+                                        <svg x-show='color === @js($key)' class="mx-auto h-5 w-5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
+                                        </svg>
+                                    </button>
+                                @endforeach
+                            </div>
+                            <div class="mt-1.5 text-xs font-medium text-ink">
+                                @foreach($boardColors as $key => $c)
+                                    <span x-show='color === @js($key)' x-cloak>{{ __($c['label_key']) }}</span>
+                                @endforeach
+                            </div>
+                        </div>
+                        <div>
+                            <x-input-label :value="__('projects.template')" />
+                            <div class="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="{{ __('projects.template') }}">
+                                @foreach($templates as $key => $tpl)
+                                    <label
+                                        class="cursor-pointer rounded-xl border p-3 text-sm transition focus-within:ring-2 focus-within:ring-brand-500 focus-within:ring-offset-2"
+                                        :class='template === @js($key) ? "border-brand-500 bg-brand-50" : "border-gray-200 bg-white hover:border-brand-300"'
+                                    >
+                                        <input type="radio" name="template" value="{{ $key }}" class="sr-only" x-model="template" @checked(old('template', 'basic') === $key)>
+                                        <span class="flex items-center justify-between gap-1 font-medium text-gray-900">
+                                            {{ __($tpl['label_key']) }}
+                                            <svg x-show='template === @js($key)' x-cloak class="h-4 w-4 shrink-0 text-brand-600" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="m5 13 4 4L19 7" />
+                                            </svg>
+                                        </span>
+                                    </label>
+                                @endforeach
+                            </div>
+                            <x-input-error :messages="$errors->get('template')" class="mt-2" />
+                        </div>
+                    </div>
+                    <div>
+                        <x-input-label :value="__('projects.initial_members')" />
+                        <div class="mt-2 max-h-40 overflow-y-auto rounded-lg border border-gray-200 p-3 space-y-2">
+                            @foreach($users->where('id', '!=', auth()->id()) as $user)
+                                <label class="flex items-center gap-2 text-sm text-gray-700">
+                                    <input type="checkbox" name="member_ids[]" value="{{ $user->id }}" class="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
+                                        @checked(in_array($user->id, old('member_ids', [])))>
+                                    <span>{{ $user->name }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        <p class="mt-1 text-xs text-muted">{{ __('projects.initial_members_hint') }}</p>
+                    </div>
+                </div>
+
+                <div class="mt-6 flex justify-end gap-3">
+                    <x-button variant="secondary" type="button" x-on:click="$dispatch('close')" x-bind:disabled="saving">{{ __('Cancel') }}</x-button>
+                    <x-button variant="primary" type="submit" x-bind:disabled="saving" x-bind:aria-busy="saving">
+                        <svg x-show="saving" x-cloak class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
+                        </svg>
+                        <span x-show="!saving">{{ __('projects.create_board') }}</span>
+                        <span x-show="saving" x-cloak>{{ __('projects.saving') }}</span>
+                    </x-button>
+                </div>
+            </form>
+        </x-modal>
+    @endif
+</x-app-layout>
