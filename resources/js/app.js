@@ -6,6 +6,8 @@ import listPlugin from '@fullcalendar/list';
 import interactionPlugin from '@fullcalendar/interaction';
 import msLocale from '@fullcalendar/core/locales/ms';
 import Sortable from 'sortablejs';
+import { Timeline } from 'frappe-gantt/timeline';
+import 'frappe-gantt/timeline.css';
 
 window.Alpine = Alpine;
 window.Sortable = Sortable;
@@ -78,6 +80,33 @@ function initCalendar() {
     const detailModal = document.getElementById('calendar-detail-modal');
     const eventModal = document.getElementById('calendar-event-modal');
     const eventForm = document.getElementById('calendar-event-form');
+
+    const filterStorageKey = 'layersoft.calendar.filters';
+    const defaultTypeFilters = {
+        leave: true, meeting: true, event: true, holiday: true, deadline: true,
+        project: true, milestone: true, card: false,
+    };
+    function loadTypeFilters() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(filterStorageKey) || '{}');
+            return { ...defaultTypeFilters, ...(saved && typeof saved === 'object' ? saved : {}) };
+        } catch {
+            return { ...defaultTypeFilters };
+        }
+    }
+    let typeFilters = loadTypeFilters();
+    function saveTypeFilters() {
+        try { localStorage.setItem(filterStorageKey, JSON.stringify(typeFilters)); } catch { /* storan tidak tersedia */ }
+    }
+    function isTypeVisible(type) {
+        return type ? typeFilters[type] !== false : true;
+    }
+    window.__layersoftCalendarGetFilters = () => ({ ...typeFilters });
+    window.__layersoftCalendarSetFilters = (next) => {
+        typeFilters = { ...defaultTypeFilters, ...(next || {}) };
+        saveTypeFilters();
+        if (!destroyed && rendered) calendar.refetchEvents();
+    };
 
     const viewStorageKey = 'layersoft.calendar.view';
     const supportedViews = ['dayGridMonth', 'timeGridWeek', 'listMonth'];
@@ -199,7 +228,20 @@ function initCalendar() {
         headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listMonth' },
         buttonText: { today: i18n.today || 'Today', month: i18n.month || 'Month', week: i18n.week || 'Week', list: i18n.list || 'List' },
         noEventsText: i18n.noEvents || 'No events to display',
-        events: { url: eventsUrl, failure() { console.error('Failed to load calendar events'); } },
+        events(fetchInfo, successCallback, failureCallback) {
+            const url = new URL(eventsUrl, window.location.origin);
+            url.searchParams.set('start', fetchInfo.startStr);
+            url.searchParams.set('end', fetchInfo.endStr);
+            // Card events are opt-in; propagate the toggle to the server.
+            if (typeFilters.card) url.searchParams.set('include_project_cards', '1');
+            fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(response => {
+                    if (!response.ok) throw new Error('Failed to load calendar events');
+                    return response.json();
+                })
+                .then(events => successCallback((events || []).filter(event => isTypeVisible(event?.extendedProps?.type))))
+                .catch(failureCallback);
+        },
         dateClick(info) { if (!isAdmin) return; openEventForm({ start: info.date, allDay: info.allDay }); },
         eventClick(info) {
             info.jsEvent.preventDefault();
@@ -230,6 +272,8 @@ function initCalendar() {
         window.removeEventListener('calendar-tab-shown', onSystemShown);
         window.removeEventListener('resize', refreshSize);
         window.removeEventListener('open-calendar-create', openCreateHandler);
+        delete window.__layersoftCalendarGetFilters;
+        delete window.__layersoftCalendarSetFilters;
         if (rendered) calendar.destroy();
     };
 
@@ -243,6 +287,12 @@ function projectBoard(config) {
         config,
         boardLabels: config.labels || [],
         boardMembers: config.members || [],
+        timelineData: config.timelineData || { board_start: null, board_end: null, lists: [], milestones: [] },
+        timelineZoom: 'week',
+        timelineColorBy: 'list',
+        timelineCollapsed: {},
+        timelineDrag: null,
+        suppressBarClick: false,
         filters: { q: (config.filters?.q||''), member: (config.filters?.member||''), label: (config.filters?.label||''), due: (config.filters?.due||'') },
         newChecklistTitle: '',
         newItem: {},
@@ -252,7 +302,12 @@ function projectBoard(config) {
         toasts: [],
         toastSeq: 0,
         cardModal: { open: false, card: { id: null, title: '', description: '', member_ids: [], label_ids: [], due_at: '', is_done: false, labels: [], members: [], checklists: [], comments: [], attachments: [], activities: [] } },
-        init() { this.initSortables(); this.applyFilters(); this.openFromQuery(); },
+        init() {
+            this.initSortables();
+            this.applyFilters();
+            this.openFromQuery();
+            if (this.config.viewMode === 'timeline') this.initTimeline();
+        },
         csrf() { return this.config.csrf; },
         toast(message, type = 'success') {
             const id = ++this.toastSeq;
@@ -318,6 +373,7 @@ function projectBoard(config) {
                 el.style.display = visible ? '' : 'none';
                 el.classList.toggle('opacity-40', false);
             });
+            if (this.config.viewMode === 'timeline') this.refreshTimeline();
         },
         clearFilters() { this.filters = { q:'', member:'', label:'', due:'' }; this.applyFilters(); },
         // Pulihkan DOM ke kedudukan asal jika server menolak perubahan (optimistic UI rollback).
@@ -423,7 +479,13 @@ function projectBoard(config) {
             } catch (e) { this.toast(e.message, 'error'); }
         },
         setCard(card) {
-            this.cardModal.card = { ...card, member_ids: (card.members || []).map(m => m.id), label_ids: (card.labels || []).map(l => l.id), due_at: card.due_at || '' };
+            this.cardModal.card = {
+                ...card,
+                member_ids: (card.members || []).map(m => m.id),
+                label_ids: (card.labels || []).map(l => l.id),
+                start_at: card.start_at || '',
+                due_at: card.due_at || '',
+            };
         },
         closeCard() { this.cardModal.open = false; },
         cardArchiveUrl(id) { return this.config.cardArchiveTemplate.replace('__ID__', id); },
@@ -440,6 +502,42 @@ function projectBoard(config) {
                 this.setCard(data.card);
                 this.saved();
             } catch (e) { this.toast(e.message, 'error'); }
+        },
+        async saveCardDates() {
+            const c = this.cardModal.card;
+            if (!c.id) return;
+            const payload = { start_at: c.start_at || null, due_at: c.due_at || null };
+            const previous = { start_at: c.start_at, due_at: c.due_at };
+            try {
+                const data = await this.jsonFetch(this.config.cardDatesTemplate.replace('__ID__', c.id), {
+                    method: 'PATCH',
+                    body: JSON.stringify(payload),
+                });
+                this.applyCardToBoard(data.card);
+                this.applyCardToTimeline(data.card);
+                this.setCard(data.card);
+                this.saved();
+            } catch (e) {
+                c.start_at = previous.start_at;
+                c.due_at = previous.due_at;
+                this.toast(e.message, 'error');
+            }
+        },
+        async clearCardDates() {
+            const c = this.cardModal.card;
+            if (!c.id) return;
+            c.start_at = '';
+            c.due_at = '';
+            await this.saveCardDates();
+        },
+        cardDurationText(card) {
+            const start = card?.start_at;
+            const due = card?.due_at;
+            if (!start && !due) return '—';
+            const days = card?.duration_days
+                ?? (start && due ? Math.floor((new Date(due) - new Date(start)) / 86400000) + 1 : null);
+            if (!days) return '—';
+            return String(days);
         },
         async toggleCardMember(memberId, checked) { const ids = new Set(this.cardModal.card.member_ids || []); checked ? ids.add(memberId) : ids.delete(memberId); this.cardModal.card.member_ids = Array.from(ids); await this.syncCardArray('member_ids', this.cardModal.card.member_ids); },
         async toggleCardLabel(labelId, checked) { const ids = new Set(this.cardModal.card.label_ids || []); checked ? ids.add(labelId) : ids.delete(labelId); this.cardModal.card.label_ids = Array.from(ids); await this.syncCardArray('label_ids', this.cardModal.card.label_ids); },
@@ -575,7 +673,315 @@ function projectBoard(config) {
                 membersWrap.classList.toggle('hidden', (card.members || []).length === 0);
             }
             this.applyFilters();
+        },
+        // ---- Timeline / Gantt (frappe-gantt/timeline) -----------------------
+        timeline: null,
+        timelineStyleEl: null,
+        timelineDate(value) {
+            if (!value) return null;
+            const parts = String(value).slice(0, 10).split('-').map(Number);
+            if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+            return new Date(parts[0], parts[1] - 1, parts[2]);
+        },
+        timelineKey(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        },
+        timelineAddDays(date, days) {
+            const copy = new Date(date.getTime());
+            copy.setDate(copy.getDate() + days);
+            return copy;
+        },
+        timelineDiffDays(from, to) {
+            const a = this.timelineDate(from) || from;
+            const b = this.timelineDate(to) || to;
+            return Math.round((b.getTime() - a.getTime()) / 86400000);
+        },
+        timelinePalette(key = 'boardColors') {
+            return Object.values(this.config[key] || {})
+                .map(c => c?.hex || c?.color || c)
+                .filter(Boolean);
+        },
+        escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
+            })[ch]);
+        },
+        injectTimelineStyles() {
+            if (this.timelineStyleEl) return;
+            const rules = [];
+            this.timelinePalette('boardColors').forEach((hex, i) => {
+                rules.push(`.timeline-color-list-${i}{--gantt-bar-color:${hex} !important;}`);
+            });
+            this.timelinePalette('labelColors').forEach((hex, i) => {
+                rules.push(`.timeline-color-label-${i}{--gantt-bar-color:${hex} !important;}`);
+            });
+            rules.push('.timeline-milestone{--gantt-bar-color:#7c3aed !important;}');
+            this.timelineStyleEl = document.createElement('style');
+            this.timelineStyleEl.textContent = rules.join('\n');
+            document.head.appendChild(this.timelineStyleEl);
+        },
+        timelineColorClass(card) {
+            const palette = this.timelineColorBy === 'label'
+                ? this.timelinePalette('labelColors')
+                : this.timelinePalette('boardColors');
+            const key = this.timelineColorBy === 'label'
+                ? Number((card.label_ids || [])[0] || 0)
+                : Number(card.list_id || 0);
+            const index = palette.length ? key % palette.length : 0;
+            return `timeline-color-${this.timelineColorBy}-${index}`;
+        },
+        timelineTasks() {
+            const data = this.timelineData || {};
+            const canManage = !!this.config.canManageContent;
+            const tasks = (data.milestones || []).map(m => ({
+                id: `milestone-${m.id}`,
+                name: m.title,
+                start: m.due_date,
+                end: m.due_date,
+                point: true,
+                progress: m.is_done ? 100 : 0,
+                done: !!m.is_done,
+                editable: false,
+                resizable: false,
+                custom_class: 'timeline-milestone',
+                milestone_id: m.id,
+                board_id: data.board_id || null,
+            }));
+            (data.lists || []).forEach(list => {
+                (list.cards || []).forEach(card => {
+                    const start = card.start_at || card.due_at;
+                    const end = card.due_at || card.start_at;
+                    if (!start || !end) return;
+                    tasks.push({
+                        id: `card-${card.id}`,
+                        name: card.title,
+                        start,
+                        end,
+                        progress: Number(card.checklist_percent || 0),
+                        done: !!card.is_done,
+                        overdue: !!card.is_overdue && !card.is_done,
+                        editable: canManage,
+                        resizable: canManage,
+                        custom_class: this.timelineColorClass(card),
+                        notes: card.range_warning ? [['warning', this.config.i18n.rangeWarning || 'Outside project range']] : [],
+                        card_id: card.id,
+                        list_id: list.id,
+                        member_ids: card.member_ids || [],
+                        label_ids: card.label_ids || [],
+                        search: card.search || (card.title || '').toLowerCase(),
+                        due_bucket: card.due_bucket || 'none',
+                    });
+                });
+            });
+            return tasks;
+        },
+        timelineTaskVisible(task) {
+            const q = (this.filters.q || '').toLowerCase().trim();
+            if (String(task.id).startsWith('milestone-')) {
+                return !q || task.name.toLowerCase().includes(q);
+            }
+            const member = this.filters.member || '';
+            const label = this.filters.label || '';
+            const due = this.filters.due || '';
+            const me = String(this.config.currentUserId || '');
+            if (q && !String(task.search || '').includes(q)) return false;
+            if (member === 'me') { if (!task.member_ids.includes(me) && !task.member_ids.includes(Number(me))) return false; }
+            else if (member && !task.member_ids.includes(Number(member)) && !task.member_ids.includes(String(member))) return false;
+            if (label && !task.label_ids.includes(Number(label)) && !task.label_ids.includes(String(label))) return false;
+            if (due && task.due_bucket !== due) return false;
+            return true;
+        },
+        timelineRows() {
+            const tasks = this.timelineTasks().filter(task => this.timelineTaskVisible(task));
+            const rows = [];
+            const milestones = tasks.filter(t => String(t.id).startsWith('milestone-'));
+            rows.push({
+                type: 'group',
+                key: 'milestones',
+                open: true,
+                count: milestones.length,
+                label_html: this.escapeHtml(this.config.i18n.milestones || 'Milestones'),
+                span: milestones.length ? {
+                    start: milestones[0].start,
+                    end: milestones[milestones.length - 1].end,
+                    tasks: milestones,
+                } : null,
+            });
+            milestones.forEach(task => rows.push({ type: 'task', task, group: 'milestones' }));
+
+            (this.timelineData?.lists || []).forEach(list => {
+                const listTasks = tasks.filter(t => t.list_id === list.id);
+                rows.push({
+                    type: 'group',
+                    key: `list-${list.id}`,
+                    open: !this.timelineCollapsed[list.id],
+                    count: listTasks.length,
+                    label_html: this.escapeHtml(list.name),
+                    span: listTasks.length ? {
+                        start: listTasks[0].start,
+                        end: listTasks[listTasks.length - 1].end,
+                        tasks: listTasks,
+                        gaps: true,
+                    } : null,
+                });
+                listTasks.forEach(task => rows.push({ type: 'task', task, group: `list-${list.id}` }));
+            });
+            return rows;
+        },
+        timelineRange() {
+            const data = this.timelineData || {};
+            const dates = [new Date()];
+            if (data.board_start) dates.push(this.timelineDate(data.board_start));
+            if (data.board_end) dates.push(this.timelineDate(data.board_end));
+            this.timelineTasks().forEach(task => {
+                dates.push(this.timelineDate(task.start));
+                dates.push(this.timelineDate(task.end));
+            });
+            const valid = dates.filter(Boolean);
+            const min = this.timelineAddDays(new Date(Math.min(...valid.map(d => d.getTime()))), -3);
+            const max = this.timelineAddDays(new Date(Math.max(...valid.map(d => d.getTime()))), 5);
+            return { from: this.timelineKey(min), to: this.timelineKey(max) };
+        },
+        timelineZoomName() {
+            return { day: 'Day', week: 'Week', month: 'Month' }[this.timelineZoom] || 'Week';
+        },
+        initTimeline() {
+            if (this.config.viewMode !== 'timeline' || !this.$refs.frappeTimeline || this.timeline) return;
+            this.injectTimelineStyles();
+            this.timeline = new Timeline({
+                parent: this.$refs.frappeTimeline,
+                tasks: this.timelineTasks(),
+                get_rows: () => this.timelineRows(),
+                get_range: () => this.timelineRange(),
+                get_empty: () => this.config.i18n.timelineEmpty || 'No dated cards or milestones to show yet.',
+                column_label: this.config.i18n.list || this.config.i18n.colorByList || 'List',
+                zoom: this.timelineZoomName(),
+                language: document.documentElement.lang || 'en',
+                week_start: 1,
+                show_links: false,
+                on_change: (task, dates) => this.onTimelineChange(task, dates),
+                on_select: task => this.onTimelineSelect(task),
+                on_toggle_group: key => {
+                    if (!String(key).startsWith('list-')) return;
+                    this.toggleTimelineList(Number(String(key).replace('list-', '')));
+                },
+            });
+            this.timeline.render();
+        },
+        refreshTimeline() {
+            if (!this.timeline) return;
+            this.timeline.set_tasks(this.timelineTasks(), { keep_rows: true });
+            this.timeline.render({ keep_scroll: true });
+        },
+        setTimelineZoom(mode) {
+            this.timelineZoom = mode;
+            this.timeline?.set_zoom(this.timelineZoomName());
+        },
+        setTimelineColorBy(mode) {
+            this.timelineColorBy = mode;
+            this.refreshTimeline();
+        },
+        toggleTimelineList(id) {
+            this.timelineCollapsed[id] = !this.timelineCollapsed[id];
+            this.timelineCollapsed = { ...this.timelineCollapsed };
+            this.timeline?.render({ keep_scroll: true, keep_rows: true });
+        },
+        goToToday() {
+            this.timeline?.scroll_to(this.timelineKey(new Date()), 'center', 'auto', { rows: true });
+        },
+        onTimelineSelect(task) {
+            const id = String(task.id || '');
+            if (id.startsWith('card-')) {
+                this.openCard(Number(id.replace('card-', '')));
+                return;
+            }
+            if (id.startsWith('milestone-') && task.board_id) {
+                window.location.href = this.config.boardUrlTemplate.replace('__ID__', task.board_id);
+            }
+        },
+        async onTimelineChange(task, dates) {
+            const id = Number(String(task.id || '').replace('card-', ''));
+            let cardData = null;
+            (this.timelineData?.lists || []).forEach(list => {
+                const found = (list.cards || []).find(c => c.id === id);
+                if (found) cardData = found;
+            });
+            if (!cardData) return;
+            const originalStart = cardData.start_at || null;
+            const originalDue = cardData.due_at || null;
+            cardData.start_at = dates.start || originalStart;
+            cardData.due_at = dates.end || originalDue;
+            this.refreshTimeline();
+            const payload = {
+                id,
+                start_at: cardData.start_at,
+                due_at: cardData.due_at,
+                title: cardData.title,
+            };
+            await this.persistTimelineDates(payload, originalStart, originalDue);
+        },
+        async persistTimelineDates(card, originalStart, originalDue) {
+            const body = {
+                start_at: card.start_at ? `${card.start_at}T09:00` : null,
+                due_at: card.due_at ? `${card.due_at}T17:00` : null,
+            };
+            try {
+                const data = await this.jsonFetch(this.config.cardDatesTemplate.replace('__ID__', card.id), {
+                    method: 'PATCH',
+                    body: JSON.stringify(body),
+                });
+                this.applyCardToBoard(data.card);
+                this.applyCardToTimeline(data.card);
+                this.setCard(data.card);
+                this.saved();
+            } catch (e) {
+                (this.timelineData?.lists || []).forEach(list => {
+                    const found = (list.cards || []).find(c => c.id === card.id);
+                    if (found) {
+                        found.start_at = originalStart;
+                        found.due_at = originalDue;
+                    }
+                });
+                this.refreshTimeline();
+                this.toast(e.message, 'error');
+            }
+        },
+        applyCardToTimeline(card) {
+            const start = card.start_at ? String(card.start_at).slice(0, 10) : null;
+            const due = card.due_at ? String(card.due_at).slice(0, 10) : null;
+            const total = Number(card.checklist_total || 0);
+            const done = Number(card.checklist_done || 0);
+            const dueDate = due ? this.timelineDate(due) : null;
+            const today = new Date();
+            const weekStart = new Date(today);
+            weekStart.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+            weekStart.setHours(0, 0, 0, 0);
+            const weekEnd = new Date(weekStart);
+            weekEnd.setDate(weekStart.getDate() + 7);
+            const bucket = !due ? 'none'
+                : (card.is_overdue && !card.is_done ? 'overdue'
+                    : (dueDate >= weekStart && dueDate < weekEnd ? 'week' : 'upcoming'));
+            (this.timelineData?.lists || []).forEach(list => {
+                const existing = (list.cards || []).find(c => c.id === card.id);
+                if (!existing) return;
+                existing.start_at = start;
+                existing.due_at = due;
+                existing.is_done = !!card.is_done;
+                existing.is_overdue = !!card.is_overdue;
+                existing.range_warning = card.range_warning || null;
+                existing.member_ids = (card.members || []).map(m => m.id);
+                existing.label_ids = (card.labels || []).map(l => l.id);
+                existing.label_color = card.labels?.[0]?.bg || null;
+                existing.search = ((card.title || '') + ' ' + (card.description || '')).toLowerCase();
+                existing.due_bucket = bucket;
+                existing.checklist_percent = total > 0 ? Math.round(done / total * 100) : (card.is_done ? 100 : 0);
+            });
+            this.refreshTimeline();
         }
+
     };
 }
 window.projectBoard = projectBoard;

@@ -155,8 +155,8 @@ class RouteSmokeTest extends TestCase
 
                 $content = (string) file_get_contents($file->getPathname());
 
-                // $this->route('x') / $request->route('token') ialah capaian parameter, bukan nama route.
-                $content = preg_replace('/\$this\s*->\s*route\s*\(|\$request\s*->\s*route\s*\(/', '', $content);
+                // $this->route('x') / $request->route('token') / Notification::route('mail') ialah capaian parameter / driver mel, bukan nama route.
+                $content = preg_replace('/\$this\s*->\s*route\s*\(|\$request\s*->\s*route\s*\(|Notification\s*->\s*route\s*\(\s*[\'"]mail[\'"]|\broute\s*\(\s*[\'"]mail[\'"]/', '', $content);
 
                 if (preg_match_all("/\\broute\\(\\s*['\"]([A-Za-z0-9_.-]+)['\"]/", $content, $matches)) {
                     foreach ($matches[1] as $name) {

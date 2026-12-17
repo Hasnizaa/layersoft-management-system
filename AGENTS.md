@@ -79,4 +79,14 @@ Sistem pengurusan dalaman untuk staff Layersoft. Baca fail ini sepenuhnya sebelu
 - Struktur jadual: `boards`, `board_members`, `board_lists`, `cards`, `card_members`, `board_labels`, `card_label` (indeks pada `board_id`, `board_list_id`, `position`; cascade delete).
 - Susun kedudukan (drag & drop): `position` integer berasaskan 0. Endpoint `POST /projects/lists/{list}/move {position}` dan `POST /projects/cards/{card}/move {board_list_id, position}` menyusun semula dalam DB transaction + `lockForUpdate()` untuk elak jurang/pertindihan (menyokong alih dalam senarai, antara senarai, dan ke senarai kosong).
 - Arkib: kad/senarai/board guna flag `is_archived` (bukan padam); boleh dipulihkan.
-- P2 (belum dibina): checklist, komen, lampiran, aktiviti, notifikasi.
+- P2: checklist, komen, lampiran, aktiviti dan notifikasi telah dibina; gunakan polisi board yang sama untuk semua endpoint.
+- Garis masa / progres / kesihatan (P3):
+  - `boards` ada `start_date`, `end_date`, `status`; `board_lists.is_done_list` menandakan senarai siap; `cards` ada `start_at`, `due_at`, `completed_at`, `is_done`; jadual `board_milestones` menyimpan milestone board.
+  - Kiraan progres, hari berbaki/lewat dan status kesihatan (`on_track`, `at_risk`, `overdue`, `completed`, `no_timeline`) hanya di `ProjectProgressService`. `at_risk_gap` dan `enforce_card_within_board_range` dikonfigurasi di `config/projects.php`.
+  - Tarikh kad di luar julat board adalah amaran sahaja (nilai lalai `enforce_card_within_board_range=false`), bukan halangan simpanan.
+  - `PATCH /projects/cards/{card}/dates` menyimpan `start_at`/`due_at` dengan Form Request dan `CardService::updateDates()`; perubahan direkod dalam `board_activities` (`card.dates_changed`).
+  - Milestone hanya boleh ditambah/ubah/padam oleh admin atau owner board (`MilestoneController` + `BoardPolicy`).
+  - Paparan Board/Timeline ditogol dengan query `?view=timeline`; penapis `q`, `member`, `label`, `due` dikekalkan semasa togol. Timeline guna `frappe-gantt` untuk skala hari/minggu/bulan; bar berkumpulan ikut senarai, milestone dan garis hari ini dipaparkan. Drag/move dan resize bar dikemas kini secara optimistik melalui `PATCH /projects/cards/{card}/dates`; jika server menolak, UI rollback ke tarikh asal.
+  - Integrasi Kalendar Sistem: `ProjectTimelineProvider` menjana event board, milestone dan (secara opt-in) kad. Event kad lalai **OFF**; toggles disimpan dalam `localStorage` dan flag `include_project_cards=1` dihantar ke `GET /calendar/events` bila diaktifkan. Klik event projek/milestone/kad terus ke board (atau kad) berdasarkan `url` event.
+  - Peringatan `projects:notify-due` menghantar notifikasi database + emel sekali bagi setiap fasa (`due_soon`/`overdue`) untuk kad, milestone dan tarikh akhir board; deduplikasi berdasarkan `type + id + phase` pada `data` notifikasi. Penerima: ahli board, owner dan admin aktif untuk milestone/tarikh akhir board.
+  - Dokumentasi P3 ini mesti kekal selari dengan `lang/en.json`, `lang/ms.json`, migrasi dan feature test `ProjectTimelineTest.php`.

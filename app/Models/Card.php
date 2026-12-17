@@ -14,8 +14,10 @@ class Card extends Model
         'title',
         'description',
         'position',
+        'start_at',
         'due_at',
         'is_done',
+        'completed_at',
         'is_archived',
         'created_by',
     ];
@@ -24,7 +26,9 @@ class Card extends Model
     {
         return [
             'position' => 'integer',
+            'start_at' => 'datetime',
             'due_at' => 'datetime',
+            'completed_at' => 'datetime',
             'is_done' => 'boolean',
             'is_archived' => 'boolean',
         ];
@@ -100,5 +104,15 @@ class Card extends Model
         }
 
         return ['done' => $done, 'total' => $total];
+    }
+
+    public function durationDays(): ?int
+    {
+        if (! $this->start_at || ! $this->due_at) {
+            return null;
+        }
+
+        $days = $this->start_at->copy()->startOfDay()->diffInDays($this->due_at->copy()->startOfDay()) + 1;
+        return max(1, $days);
     }
 }

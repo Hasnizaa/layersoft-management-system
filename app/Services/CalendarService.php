@@ -6,7 +6,7 @@ use App\Contracts\CalendarEventProvider;
 use App\Models\User;
 use App\Services\Calendar\CompanyEventProvider;
 use App\Services\Calendar\LeaveEventProvider;
-use App\Services\Calendar\ProjectDueDateProvider;
+use App\Services\Calendar\ProjectTimelineProvider;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -24,7 +24,7 @@ class CalendarService
         $this->providers = [
             new LeaveEventProvider(),
             new CompanyEventProvider(),
-            new ProjectDueDateProvider(),
+            new ProjectTimelineProvider(),
         ];
     }
 

@@ -72,9 +72,19 @@
                         </svg>
                     </div>
                 </div>
-                <p class="mt-4 border-t border-gray-100 pt-3 text-xs text-ink">
-                    {{ __('dashboard.overdue_project_cards') }}: <span class="font-semibold {{ $overdueProjectCardsCount > 0 ? 'text-red-600' : 'text-gray-900' }}">{{ $overdueProjectCardsCount }}</span>
-                </p>
+                <div class="mt-4 border-t border-gray-100 pt-3">
+                    <p class="text-xs text-ink">
+                        {{ __('dashboard.overdue_project_cards') }}: <span class="font-semibold {{ $overdueProjectCardsCount > 0 ? 'text-red-600' : 'text-gray-900' }}">{{ $overdueProjectCardsCount }}</span>
+                    </p>
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                        @foreach($projectHealthSummary as $key => $count)
+                            @continue($count === 0)
+                            <span class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-white" style="background-color: {{ config('projects.health.'.$key.'.hex', '#6b7280') }};">
+                                {{ __(config('projects.health.'.$key.'.label_key', 'projects.health.'.$key)) }}: {{ $count }}
+                            </span>
+                        @endforeach
+                    </div>
+                </div>
             </x-card>
 
             <!-- Dokumen Bulan Ini -->

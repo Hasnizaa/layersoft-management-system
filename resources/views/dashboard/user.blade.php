@@ -69,6 +69,29 @@
                     </ul>
                 @endif
             </x-card>
+
+            <!-- Milestone & Kad Projek Akan Datang -->
+            <x-card>
+                <h3 class="text-sm font-semibold text-gray-900">{{ __('dashboard.upcoming_milestones') }}</h3>
+                @forelse($upcomingMilestones as $milestone)
+                    <a href="{{ $milestone['url'] }}" class="mt-3 flex items-center justify-between gap-3 text-xs hover:text-brand-600">
+                        <span class="truncate text-gray-800">{{ $milestone['title'] }} <span class="text-muted">({{ $milestone['board_name'] }})</span></span>
+                        <span class="shrink-0 font-medium text-purple-700">{{ $milestone['due_date']->format('d/m') }}</span>
+                    </a>
+                @empty
+                    <p class="mt-3 text-xs text-muted">{{ __('dashboard.no_upcoming_milestones') }}</p>
+                @endforelse
+
+                <h3 class="mt-5 border-t border-gray-100 pt-4 text-sm font-semibold text-gray-900">{{ __('dashboard.my_due_soon_cards') }}</h3>
+                @forelse($myDueSoonCards as $card)
+                    <a href="{{ $card['url'] }}" class="mt-3 flex items-center justify-between gap-3 text-xs hover:text-brand-600">
+                        <span class="truncate text-gray-800">{{ $card['title'] }} <span class="text-muted">({{ $card['board_name'] }})</span></span>
+                        <span class="shrink-0 font-medium text-amber-700">{{ $card['due_at']?->format('d/m H:i') }}</span>
+                    </a>
+                @empty
+                    <p class="mt-3 text-xs text-muted">{{ __('dashboard.no_due_soon_cards') }}</p>
+                @endforelse
+            </x-card>
         </div>
 
         <!-- 5 Permohonan Terkini & 3 Memo Terbaru -->

@@ -15,6 +15,9 @@ use App\Http\Controllers\LeaveController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MemoController;
 use App\Http\Controllers\ModulePlaceholderController;
+use App\Http\Controllers\Helpdesk\PublicTicketController;
+use App\Http\Controllers\Helpdesk\TicketController;
+use App\Http\Controllers\Admin\HelpdeskSettingController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Project\ActivityController;
@@ -25,6 +28,7 @@ use App\Http\Controllers\Project\CardController;
 use App\Http\Controllers\Project\ChecklistController;
 use App\Http\Controllers\Project\CommentController;
 use App\Http\Controllers\Project\LabelController;
+use App\Http\Controllers\Project\MilestoneController;
 use App\Http\Controllers\Project\ProjectBoardController;
 use Illuminate\Support\Facades\Route;
 
@@ -37,6 +41,16 @@ Route::get('/', function () {
 });
 
 Route::post('/locale', [LocaleController::class, 'update'])->name('locale.update');
+
+Route::get('/support', [PublicTicketController::class, 'create'])->name('helpdesk.public.create');
+Route::post('/support', [PublicTicketController::class, 'store'])->name('helpdesk.public.store');
+Route::get('/support/thanks', [PublicTicketController::class, 'thanks'])->name('helpdesk.public.thanks');
+Route::get('/support/track', [PublicTicketController::class, 'trackForm'])->name('helpdesk.track.form');
+Route::post('/support/track', [PublicTicketController::class, 'trackLookup'])->name('helpdesk.track.lookup');
+Route::get('/support/track/{token}', [PublicTicketController::class, 'show'])->name('helpdesk.track.show');
+Route::post('/support/track/{token}/reply', [PublicTicketController::class, 'reply'])->name('helpdesk.track.reply');
+Route::post('/support/track/{token}/close', [PublicTicketController::class, 'close'])->name('helpdesk.track.close');
+Route::get('/support/track/{token}/files/{attachment}', [PublicTicketController::class, 'attachment'])->name('helpdesk.track.attachment');
 
 Route::get('/dashboard', DashboardController::class)
     ->middleware(['auth', 'verified', 'active'])
@@ -61,7 +75,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->name('leave.attachment');
     });
 
-    // Memo awam (dalam sistem) — muat turun/pratonton disemak oleh MemoPolicy
+    // Memo awam (dalam sistem) ÔÇö muat turun/pratonton disemak oleh MemoPolicy
     Route::middleware('can.access:memo')->group(function () {
         Route::get('/memos', [MemoController::class, 'index'])->name('modules.memo');
         Route::get('/memos/{memo}', [MemoController::class, 'show'])->name('memos.show');
@@ -119,6 +133,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/projects', [ProjectBoardController::class, 'store'])->name('projects.boards.store');
         Route::get('/projects/{board}', [ProjectBoardController::class, 'show'])->name('projects.boards.show');
         Route::patch('/projects/{board}', [ProjectBoardController::class, 'update'])->name('projects.boards.update');
+        Route::patch('/projects/{board}/timeline', [ProjectBoardController::class, 'updateTimeline'])->name('projects.boards.timeline');
+        Route::post('/projects/{board}/milestones', [MilestoneController::class, 'store'])->name('projects.boards.milestones.store');
+        Route::patch('/projects/milestones/{milestone}', [MilestoneController::class, 'update'])->name('projects.milestones.update');
+        Route::delete('/projects/milestones/{milestone}', [MilestoneController::class, 'destroy'])->name('projects.milestones.destroy');
         Route::post('/projects/{board}/archive', [ProjectBoardController::class, 'archive'])->name('projects.boards.archive');
         Route::get('/projects/{board}/activities', [ActivityController::class, 'index'])->name('projects.boards.activities');
 
@@ -138,6 +156,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/projects/lists/{list}/cards', [CardController::class, 'store'])->name('projects.lists.cards.store');
         Route::get('/projects/cards/{card}', [CardController::class, 'show'])->name('projects.cards.show');
         Route::patch('/projects/cards/{card}', [CardController::class, 'update'])->name('projects.cards.update');
+        Route::patch('/projects/cards/{card}/dates', [CardController::class, 'updateDates'])->name('projects.cards.dates');
         Route::post('/projects/cards/{card}/move', [CardController::class, 'move'])->name('projects.cards.move');
         Route::post('/projects/cards/{card}/archive', [CardController::class, 'archive'])->name('projects.cards.archive');
         Route::post('/projects/cards/{card}/restore', [CardController::class, 'restore'])->name('projects.cards.restore');
@@ -162,8 +181,18 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
 
+
+    Route::middleware('can.access:helpdesk')->group(function () {
+        Route::get('/helpdesk', [TicketController::class, 'index'])->name('modules.helpdesk');
+        Route::get('/helpdesk/{ticket}', [TicketController::class, 'show'])->name('helpdesk.tickets.show');
+        Route::patch('/helpdesk/{ticket}', [TicketController::class, 'update'])->name('helpdesk.tickets.update');
+        Route::post('/helpdesk/{ticket}/reply', [TicketController::class, 'reply'])->name('helpdesk.tickets.reply');
+        Route::post('/helpdesk/{ticket}/reopen', [TicketController::class, 'reopen'])->name('helpdesk.tickets.reopen');
+        Route::get('/helpdesk/{ticket}/attachments/{attachment}', [TicketController::class, 'attachment'])->name('helpdesk.tickets.attachment');
+    });
+
     // Placeholder untuk modul yang belum dibina
-    $implementedModules = ['leave', 'claim', 'memo', 'documents', 'calendar', 'project'];
+    $implementedModules = ['leave', 'claim', 'memo', 'documents', 'calendar', 'project', 'helpdesk'];
     foreach (array_keys(config('modules', [])) as $moduleKey) {
         if (in_array($moduleKey, $implementedModules, true)) {
             continue;
@@ -175,8 +204,14 @@ Route::middleware(['auth', 'active'])->group(function () {
             ->name('modules.'.$moduleKey);
     }
 
-    // Pentadbiran — admin sahaja
+    // Pentadbiran ÔÇö admin sahaja
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
+        Route::get('/helpdesk', [HelpdeskSettingController::class, 'index'])->name('helpdesk.settings');
+        Route::post('/helpdesk/categories', [HelpdeskSettingController::class, 'storeCategory'])->name('helpdesk.categories.store');
+        Route::put('/helpdesk/categories/{category}', [HelpdeskSettingController::class, 'updateCategory'])->name('helpdesk.categories.update');
+        Route::post('/helpdesk/canned', [HelpdeskSettingController::class, 'storeCanned'])->name('helpdesk.canned.store');
+        Route::put('/helpdesk/canned/{cannedResponse}', [HelpdeskSettingController::class, 'updateCanned'])->name('helpdesk.canned.update');
+        Route::delete('/helpdesk/canned/{cannedResponse}', [HelpdeskSettingController::class, 'destroyCanned'])->name('helpdesk.canned.destroy');
         Route::get('/leave-requests', [AdminLeaveRequestController::class, 'index'])->name('leave-requests.index');
         Route::patch('/leave-requests/{leaveRequest}/approve', [AdminLeaveRequestController::class, 'approve'])->name('leave-requests.approve');
         Route::patch('/leave-requests/{leaveRequest}/reject', [AdminLeaveRequestController::class, 'reject'])->name('leave-requests.reject');
@@ -213,3 +248,4 @@ Route::middleware(['auth', 'active'])->group(function () {
 });
 
 require __DIR__.'/auth.php';
+

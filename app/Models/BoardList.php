@@ -8,12 +8,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class BoardList extends Model
 {
-    protected $fillable = ['board_id', 'name', 'position', 'is_archived'];
+    protected $fillable = ['board_id', 'name', 'position', 'is_archived', 'is_done_list'];
 
     protected function casts(): array
     {
         return [
             'is_archived' => 'boolean',
+            'is_done_list' => 'boolean',
             'position' => 'integer',
         ];
     }

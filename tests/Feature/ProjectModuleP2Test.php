@@ -178,15 +178,22 @@ class ProjectModuleP2Test extends TestCase
         $start = now()->startOfMonth()->toDateString();
         $end = now()->endOfMonth()->toDateString();
 
-        $ownerRes = $this->actingAs($owner)->getJson(route('calendar.events', ['start' => $start, 'end' => $end]))->assertOk();
+        // Card events are opt-in; the calendar page sends this flag when the
+        // "Show project cards" toggle is enabled.
+        $query = ['start' => $start, 'end' => $end, 'include_project_cards' => 1];
+
+        $defaultRes = $this->actingAs($owner)->getJson(route('calendar.events', ['start' => $start, 'end' => $end]))->assertOk();
+        $this->assertNotContains('project-card-'.$card->id, collect($defaultRes->json())->pluck('id')->all());
+
+        $ownerRes = $this->actingAs($owner)->getJson(route('calendar.events', $query))->assertOk();
         $ownerIds = collect($ownerRes->json())->pluck('id')->all();
         $this->assertContains('project-card-'.$card->id, $ownerIds);
 
-        $otherRes = $this->actingAs($other)->getJson(route('calendar.events', ['start' => $start, 'end' => $end]))->assertOk();
+        $otherRes = $this->actingAs($other)->getJson(route('calendar.events', $query))->assertOk();
         $otherIds = collect($otherRes->json())->pluck('id')->all();
         $this->assertNotContains('project-card-'.$card->id, $otherIds);
 
-        $adminRes = $this->actingAs($admin)->getJson(route('calendar.events', ['start' => $start, 'end' => $end]))->assertOk();
+        $adminRes = $this->actingAs($admin)->getJson(route('calendar.events', $query))->assertOk();
         $adminIds = collect($adminRes->json())->pluck('id')->all();
         $this->assertContains('project-card-'.$card->id, $adminIds);
     }

@@ -19,12 +19,14 @@
         'canManageContent' => $canManageContent,
         'canManageBoard' => $canManageBoard,
         'updateBoardUrl' => route('projects.boards.update', $board),
+        'boardUrlTemplate' => url('/projects/boards/__ID__'),
         'storeListUrl' => route('projects.boards.lists.store', $board),
         'listMoveTemplate' => url('/projects/lists/__ID__/move'),
         'listUpdateTemplate' => url('/projects/lists/__ID__'),
         'cardStoreTemplate' => url('/projects/lists/__ID__/cards'),
         'cardShowTemplate' => url('/projects/cards/__ID__'),
         'cardUpdateTemplate' => url('/projects/cards/__ID__'),
+        'cardDatesTemplate' => url('/projects/cards/__ID__/dates'),
         'cardMoveTemplate' => url('/projects/cards/__ID__/move'),
         'cardArchiveTemplate' => url('/projects/cards/__ID__/archive'),
         'checklistStoreTemplate' => url('/projects/cards/__ID__/checklists'),
@@ -39,6 +41,10 @@
         'attachmentDeleteTemplate' => url('/projects/attachments/__ID__'),
         'activitiesUrl' => route('projects.boards.activities', $board),
         'filters' => $filters,
+        'viewMode' => $viewMode,
+        'timelineData' => $timelineData,
+        'boardColors' => $boardColors,
+        'labelColors' => $labelColors,
         'labels' => $board->labels->map(fn($l) => ['id'=>$l->id,'name'=>$l->name,'color'=>$l->color,'bg'=>$l->colorHex(),'text'=>$l->textHex()])->values(),
         'members' => $board->members->map(fn($m) => ['id'=>$m->id,'name'=>$m->name,'initials'=>collect(preg_split('/\s+/', trim($m->name)) ?: [])->filter()->take(2)->map(fn($p)=>mb_strtoupper(mb_substr($p,0,1)))->implode('')])->values(),
         'i18n' => [
@@ -49,11 +55,22 @@
             'confirmDelete' => __('Delete'),
             'confirmDeleteComment' => __('projects.confirm_delete_comment'),
             'confirmDeleteAttachment' => __('projects.confirm_delete_attachment'),
+            'colorByLabel' => __('projects.color_by_label'),
+            'colorByList' => __('projects.color_by_list'),
+            'duration' => __('projects.duration'),
+            'milestones' => __('projects.milestones'),
+            'noDateCards' => __('projects.no_date_cards'),
+            'noDatedCards' => __('projects.timeline_no_dated_cards'),
+            'rangeWarning' => __('projects.card_outside_project_range'),
+            'setDate' => __('projects.set_first_date'),
+            'today' => __('projects.today'),
+            'timelineEmpty' => __('projects.timeline_empty'),
             'activity' => [
                 'card.created' => __('projects.activity_card_created'),
                 'card.moved' => __('projects.activity_card_moved'),
                 'card.completed' => __('projects.activity_card_completed'),
                 'card.reopened' => __('projects.activity_card_reopened'),
+                'card.dates_changed' => __('projects.activity_dates_changed'),
                 'card.due_changed' => __('projects.activity_due_changed'),
                 'card.archived' => __('projects.activity_card_archived'),
                 'card.restored' => __('projects.activity_card_restored'),
@@ -132,7 +149,7 @@
                     @endif
                     @if($canManageBoard)
                         <button type="button" @click="$dispatch('open-modal','board-settings')" class="inline-flex items-center rounded-lg bg-black/20 px-3 py-2 text-sm font-medium text-white hover:bg-black/30 border border-white/20">
-                            {{ __('projects.board_settings') }}
+                            {{ __('projects.project_settings') }}
                         </button>
                     @endif
                     <button type="button" @click="$dispatch('open-modal','archived-items')" class="inline-flex items-center rounded-lg bg-black/20 px-3 py-2 text-sm font-medium text-white hover:bg-black/30 border border-white/20">
@@ -142,9 +159,62 @@
             </div>
         </div>
 
+        {{-- Ringkasan garis masa, kemajuan dan kesihatan projek --}}
+        @php
+            $statusConfig = $boardStatuses[$board->status] ?? $boardStatuses['active'] ?? ['label_key' => 'projects.status.active', 'hex' => '#2563eb'];
+            $healthKey = 'projects.health.'.$progress['health'];
+            $healthLabel = __($healthKey, [], null) !== $healthKey ? __($healthKey) : ucfirst(str_replace('_', ' ', $progress['health']));
+        @endphp
+        <div class="mb-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="inline-flex items-center rounded-md px-2.5 py-1 font-semibold text-white" style="background-color: {{ $statusConfig['hex'] ?? '#2563eb' }};">
+                    {{ __($statusConfig['label_key'] ?? 'projects.status.active') }}
+                </span>
+                @if($board->start_date || $board->end_date)
+                    <span class="font-medium text-gray-800">
+                        {{ $board->start_date?->locale(app()->getLocale())->format('d M Y') ?? '—' }}
+                        &ndash;
+                        {{ $board->end_date?->locale(app()->getLocale())->format('d M Y') ?? '—' }}
+                    </span>
+                @endif
+                @if($progress['days_label'])
+                    <span class="rounded-md bg-gray-100 px-2 py-1 text-gray-700">{{ $progress['days_label'] }}</span>
+                @endif
+                <span class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-semibold text-white" style="background-color: {{ $progress['health_hex'] }};">
+                    <span class="h-2 w-2 rounded-full bg-white/80"></span>{{ $healthLabel }}
+                </span>
+                @if($progress['overdue_cards'] > 0)
+                    <span class="text-red-600">{{ trans_choice('projects.overdue_cards', $progress['overdue_cards'], ['count' => $progress['overdue_cards']]) }}</span>
+                @endif
+            </div>
+            <div class="mt-3 flex items-center justify-between text-xs font-medium text-gray-700">
+                <span>{{ __('projects.progress') }}</span>
+                <span>{{ $progress['done_cards'] }}/{{ $progress['total_cards'] }} &middot; {{ $progress['progress_percent'] }}%</span>
+            </div>
+            <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-gray-200">
+                <div class="h-full rounded-full transition-all" style="width: {{ $progress['progress_percent'] }}%; background-color: {{ $progress['health_hex'] }};"></div>
+            </div>
+        </div>
+
         @if($board->description)
             <p class="mb-4 text-sm text-ink px-1">{{ $board->description }}</p>
         @endif
+
+        @php
+            $sharedViewQuery = array_filter($filters, fn ($value) => $value !== '');
+        @endphp
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex rounded-lg border border-gray-200 bg-white p-1 shadow-sm" role="tablist" aria-label="{{ __('projects.view_mode') }}">
+                <a href="{{ route('projects.boards.show', ['board' => $board] + $sharedViewQuery + ['view' => 'board']) }}"
+                   class="rounded-md px-4 py-2 text-sm font-medium {{ $viewMode === 'board' ? 'bg-brand-50 text-brand-700' : 'text-ink hover:text-gray-900' }}">
+                    {{ __('projects.view_board') }}
+                </a>
+                <a href="{{ route('projects.boards.show', ['board' => $board] + $sharedViewQuery + ['view' => 'timeline']) }}"
+                   class="rounded-md px-4 py-2 text-sm font-medium {{ $viewMode === 'timeline' ? 'bg-brand-50 text-brand-700' : 'text-ink hover:text-gray-900' }}">
+                    {{ __('projects.view_timeline') }}
+                </a>
+            </div>
+        </div>
 
         {{-- Filters --}}
         <div class="mb-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -187,6 +257,7 @@
             </div>
         </div>
 
+        @if($viewMode === 'board')
         {{-- Lists / Kanban --}}
         <div id="board-lists" class="flex gap-4 overflow-x-auto pb-4 items-start" style="scroll-snap-type:x proximity;">
             @foreach($activeLists as $list)
@@ -209,6 +280,19 @@
                         </div>
                         <div class="flex items-center gap-1 shrink-0">
                             <span class="rounded-full bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-700">{{ $list->cards->where('is_archived', false)->count() }}</span>
+                            @if($list->is_done_list)
+                                <span class="rounded-md bg-green-100 px-2 py-0.5 text-[10px] font-semibold text-green-700" title="{{ __('projects.toggle_done_list') }}">{{ __('projects.done') }}</span>
+                            @endif
+                            @if($canManageBoard)
+                                <form method="POST" action="{{ route('projects.lists.update', $list) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="is_done_list" value="{{ $list->is_done_list ? 0 : 1 }}">
+                                    <button type="submit" class="rounded-md p-1 text-muted hover:bg-gray-200 hover:text-gray-700" title="{{ __('projects.toggle_done_list') }}">
+                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+                                    </button>
+                                </form>
+                            @endif
                             @if($canManageContent)
                                 <form method="POST" action="{{ route('projects.lists.archive', $list) }}" onsubmit="return confirm(@js(__('projects.confirm_archive_list')))">
                                     @csrf
@@ -273,6 +357,65 @@
                 </div>
             @endif
         </div>
+        @endif
+
+        @if($viewMode === 'timeline')
+        {{-- Timeline / Gantt --}}
+        <div class="mb-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm" x-init="initTimeline()">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-4 text-xs text-ink">
+                    <div class="inline-flex rounded-lg border border-gray-200 p-0.5" role="group" aria-label="{{ __('projects.timeline') }}">
+                        <template x-for="mode in ['day','week','month']" :key="'zoom-'+mode">
+                            <button type="button" @click="setTimelineZoom(mode)"
+                                    class="rounded-md px-3 py-1.5 font-medium"
+                                    :class="timelineZoom === mode ? 'bg-brand-50 text-brand-700' : 'text-ink hover:bg-gray-50'"
+                                    x-text="({day: @js(__('projects.zoom_day')), week: @js(__('projects.zoom_week')), month: @js(__('projects.zoom_month'))})[mode]"></button>
+                        </template>
+                    </div>
+                    <div class="inline-flex rounded-lg border border-gray-200 p-0.5" role="group" aria-label="{{ __('projects.card_dates') }}">
+                        <button type="button" @click="setTimelineColorBy('list')"
+                                class="rounded-md px-3 py-1.5 font-medium"
+                                :class="timelineColorBy === 'list' ? 'bg-brand-50 text-brand-700' : 'text-ink hover:bg-gray-50'"
+                                x-text="config.i18n.colorByList"></button>
+                        <button type="button" @click="setTimelineColorBy('label')"
+                                class="rounded-md px-3 py-1.5 font-medium"
+                                :class="timelineColorBy === 'label' ? 'bg-brand-50 text-brand-700' : 'text-ink hover:bg-gray-50'"
+                                x-text="config.i18n.colorByLabel"></button>
+                    </div>
+                    <button type="button" @click="goToToday()" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50">
+                        {{ __('projects.go_to_today') }}
+                    </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 text-[11px] text-ink">
+                    <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rotate-45 rounded-[2px]" style="background: {{ config('calendar.colors.milestone', '#7c3aed') }};"></span>{{ __('projects.milestone') }}</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="h-0.5 w-4 bg-brand-500"></span>{{ __('projects.today') }}</span>
+                </div>
+            </div>
+
+            <div x-ref="frappeTimeline"
+                 class="mt-4 h-[70vh] min-h-[420px] rounded-xl border border-gray-200 bg-white"
+                 style="--gantt-name-width:12rem;--gantt-row-height:44px;--gantt-head-height:56px;"></div>
+            @if($canManageContent)
+                @php
+                    $undatedCards = $activeLists->flatMap(fn ($list) => $list->cards->where('is_archived', false)->filter(fn ($card) => ! $card->start_at && ! $card->due_at)->map(fn ($card) => ['id' => $card->id, 'title' => $card->title, 'list' => $list->name]));
+                @endphp
+                @if($undatedCards->isNotEmpty())
+                    <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                        <p class="text-xs font-semibold text-amber-900">{{ __('projects.no_date_cards') }}</p>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            @foreach($undatedCards as $undated)
+                                <button type="button" @click="openCard({{ $undated['id'] }})" class="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100" title="{{ $undated['list'] }}">
+                                    <span class="max-w-[12rem] truncate">{{ $undated['title'] }}</span>
+                                    <span class="text-brand-600">{{ __('projects.set_first_date') }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            @endif
+        </div>
+        @endif
+
         {{-- Card detail modal --}}
         <div x-show="cardModal.open" x-cloak class="fixed inset-0 z-50 overflow-y-auto" aria-modal="true">
             <div
@@ -514,10 +657,27 @@
                             </div>
 
                             <div>
-                                <p class="text-xs font-semibold uppercase tracking-wide text-muted mb-2">{{ __('projects.due_date') }}</p>
-                                <input type="datetime-local" x-model="cardModal.card.due_at" @change="saveCardField('due_at')"
-                                       class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
-                                <label class="mt-2 flex items-center gap-2 text-sm text-gray-700">
+                                <p class="text-xs font-semibold uppercase tracking-wide text-muted mb-2">{{ __('projects.card_dates') }}</p>
+                                <div class="grid grid-cols-1 gap-2">
+                                    <div>
+                                        <label class="block text-xs text-muted mb-1">{{ __('projects.start_date') }}</label>
+                                        <input type="datetime-local" x-model="cardModal.card.start_at" @change="saveCardDates()"
+                                               class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs text-muted mb-1">{{ __('projects.due_date') }}</label>
+                                        <input type="datetime-local" x-model="cardModal.card.due_at" @change="saveCardDates()"
+                                               class="block w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
+                                    </div>
+                                </div>
+                                <p class="mt-2 text-xs text-muted">
+                                    {{ __('projects.duration') }}:
+                                    <span class="font-medium text-gray-800" x-text="cardDurationText(cardModal.card)"></span>
+                                </p>
+                                <p x-show="cardModal.card.range_warning" class="mt-1 text-xs font-medium text-amber-700" x-text="cardModal.card.range_warning"></p>
+                                <button type="button" @click="clearCardDates()" x-show="cardModal.card.start_at || cardModal.card.due_at"
+                                        class="mt-2 text-xs font-medium text-brand-600 hover:text-brand-700">{{ __('projects.clear_dates') }}</button>
+                                <label class="mt-3 flex items-center gap-2 text-sm text-gray-700">
                                     <input type="checkbox" x-model="cardModal.card.is_done" @change="saveCardField('is_done')" class="rounded border-gray-300 text-brand-600 focus:ring-brand-500">
                                     <span>{{ __('projects.mark_done') }}</span>
                                 </label>
@@ -533,8 +693,14 @@
                             </div>
                         @else
                             <div>
-                                <p class="text-xs font-semibold uppercase tracking-wide text-muted mb-2">{{ __('projects.due_date') }}</p>
-                                <p class="text-sm text-gray-900" x-text="cardModal.card.due_at_display || '?'"></p>
+                                <p class="text-xs font-semibold uppercase tracking-wide text-muted mb-2">{{ __('projects.card_dates') }}</p>
+                                <p class="text-sm text-gray-900">
+                                    <span x-text="cardModal.card.start_at_display || '—'"></span>
+                                    &ndash;
+                                    <span x-text="cardModal.card.due_at_display || '—'"></span>
+                                </p>
+                                <p class="mt-1 text-xs text-muted" x-text="cardDurationText(cardModal.card)"></p>
+                                <p x-show="cardModal.card.range_warning" class="mt-1 text-xs font-medium text-amber-700" x-text="cardModal.card.range_warning"></p>
                                 <p x-show="cardModal.card.is_done" class="mt-1 text-xs font-medium text-green-700">{{ __('projects.done') }}</p>
                             </div>
                         @endif
@@ -679,6 +845,67 @@
                         <x-button variant="primary" type="submit">{{ __('Save') }}</x-button>
                     </div>
                 </form>
+
+                <div class="mt-6 border-t border-gray-200 pt-5">
+                    <h3 class="text-sm font-semibold text-gray-900">{{ __('projects.project_timeline') }}</h3>
+                    <form method="POST" action="{{ route('projects.boards.timeline', $board) }}" class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        @csrf
+                        @method('PATCH')
+                        <div>
+                            <x-input-label for="settings_start_date" :value="__('projects.start_date')" />
+                            <x-text-input id="settings_start_date" name="start_date" type="date" class="mt-1.5 block w-full" :value="old('start_date', $board->start_date?->format('Y-m-d'))" />
+                            <x-input-error :messages="$errors->get('start_date')" class="mt-1" />
+                        </div>
+                        <div>
+                            <x-input-label for="settings_end_date" :value="__('projects.end_date')" />
+                            <x-text-input id="settings_end_date" name="end_date" type="date" class="mt-1.5 block w-full" :value="old('end_date', $board->end_date?->format('Y-m-d'))" />
+                            <x-input-error :messages="$errors->get('end_date')" class="mt-1" />
+                        </div>
+                        <div>
+                            <x-input-label for="settings_status" :value="__('projects.status')" />
+                            <select id="settings_status" name="status" class="mt-1.5 block w-full rounded-lg border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500">
+                                @foreach($boardStatuses as $key => $statusOption)
+                                    <option value="{{ $key }}" @selected(old('status', $board->status) === $key)>{{ __($statusOption['label_key'] ?? 'projects.status.'.$key) }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="sm:col-span-3">
+                            <x-button variant="secondary" size="sm" type="submit">{{ __('Save') }}</x-button>
+                        </div>
+                    </form>
+
+                    <h4 class="mt-5 text-sm font-semibold text-gray-900">{{ __('projects.milestones') }}</h4>
+                    <div class="mt-2 space-y-2">
+                        @forelse($board->milestones as $milestone)
+                            <div class="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 px-3 py-2">
+                                <form method="POST" action="{{ route('projects.milestones.update', $milestone) }}" class="flex flex-1 flex-wrap items-center gap-2">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input name="title" value="{{ $milestone->title }}" maxlength="160" class="min-w-[10rem] flex-1 rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
+                                    <input type="date" name="due_date" value="{{ $milestone->due_date->format('Y-m-d') }}" class="rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500">
+                                    <label class="flex items-center gap-1 text-xs text-gray-700">
+                                        <input type="checkbox" name="is_done" value="1" @checked($milestone->is_done) class="rounded border-gray-300 text-brand-600 focus:ring-brand-500">
+                                        {{ __('projects.done') }}
+                                    </label>
+                                    <x-button variant="secondary" size="sm" type="submit">{{ __('Save') }}</x-button>
+                                </form>
+                                <form method="POST" action="{{ route('projects.milestones.destroy', $milestone) }}" onsubmit="return confirm(@js(__('projects.confirm_delete_milestone', ['title' => $milestone->title])))">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="text-xs font-medium text-red-600 hover:text-red-700">{{ __('Delete') }}</button>
+                                </form>
+                            </div>
+                        @empty
+                            <p class="text-sm text-muted">{{ __('projects.no_milestones') }}</p>
+                        @endforelse
+                    </div>
+                    <form method="POST" action="{{ route('projects.boards.milestones.store', $board) }}" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr,auto,auto]">
+                        @csrf
+                        <input name="title" maxlength="160" placeholder="{{ __('projects.milestone_title_placeholder') }}" class="rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500" required>
+                        <input type="date" name="due_date" class="rounded-lg border-gray-300 text-sm shadow-sm focus:border-brand-500 focus:ring-brand-500" required>
+                        <x-button variant="secondary" size="sm" type="submit">{{ __('projects.add_milestone') }}</x-button>
+                    </form>
+                </div>
 
                 <div class="mt-6 border-t border-gray-200 pt-5">
                     <h3 class="text-sm font-semibold text-gray-900">{{ __('projects.labels') }}</h3>

@@ -39,11 +39,32 @@ return [
         'basic' => [
             'label_key' => 'projects.template_basic',
             'lists' => [
-                'projects.list_todo',
-                'projects.list_doing',
-                'projects.list_review',
-                'projects.list_done',
+                ['name_key' => 'projects.list_todo', 'is_done_list' => false],
+                ['name_key' => 'projects.list_doing', 'is_done_list' => false],
+                ['name_key' => 'projects.list_review', 'is_done_list' => false],
+                ['name_key' => 'projects.list_done', 'is_done_list' => true],
             ],
         ],
     ],
+
+    // Project lifecycle statuses.
+    'statuses' => [
+        'planning' => ['label_key' => 'projects.status.planning', 'hex' => '#6b7280'],
+        'active' => ['label_key' => 'projects.status.active', 'hex' => '#2563eb'],
+        'on_hold' => ['label_key' => 'projects.status.on_hold', 'hex' => '#d97706'],
+        'completed' => ['label_key' => 'projects.status.completed', 'hex' => '#16a34a'],
+    ],
+
+    // Project health indicators.
+    'health' => [
+        'on_track' => ['label_key' => 'projects.health.on_track', 'hex' => '#16a34a'],
+        'at_risk' => ['label_key' => 'projects.health.at_risk', 'hex' => '#d97706'],
+        'overdue' => ['label_key' => 'projects.health.overdue', 'hex' => '#dc2626'],
+        'completed' => ['label_key' => 'projects.health.completed', 'hex' => '#2563eb'],
+        'no_timeline' => ['label_key' => 'projects.health.no_timeline', 'hex' => '#6b7280'],
+    ],
+
+    // Health calculation thresholds.
+    'at_risk_gap' => 20,
+    'enforce_card_within_board_range' => false,
 ];

@@ -14,6 +14,9 @@ class Board extends Model
         'name',
         'description',
         'color',
+        'start_date',
+        'end_date',
+        'status',
         'owner_id',
         'is_archived',
     ];
@@ -22,6 +25,8 @@ class Board extends Model
     {
         return [
             'is_archived' => 'boolean',
+            'start_date' => 'date',
+            'end_date' => 'date',
         ];
     }
 
@@ -50,6 +55,11 @@ class Board extends Model
     public function activities(): HasMany
     {
         return $this->hasMany(BoardActivity::class)->latest('created_at');
+    }
+
+    public function milestones(): HasMany
+    {
+        return $this->hasMany(BoardMilestone::class)->orderBy('due_date')->orderBy('id');
     }
 
     public function isMember(User $user): bool
@@ -98,5 +108,11 @@ class Board extends Model
     public function textHex(): string
     {
         return ColorService::textHex($this->colorHex());
+    }
+
+    public function statusHex(): string
+    {
+        $status = config('projects.statuses.'.$this->status, config('projects.statuses.active'));
+        return $status['hex'] ?? '#2563eb';
     }
 }

@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 return [
     'groups' => [
@@ -55,7 +55,7 @@ return [
             'key' => 'helpdesk',
             'label' => 'nav.helpdesk',
             'route' => 'modules.helpdesk',
-            'active_routes' => ['modules.helpdesk'],
+            'active_routes' => ['modules.helpdesk', 'helpdesk.tickets.*'],
             'icon' => 'chat-bubble',
             'group' => 'work',
             'roles' => 'both',
@@ -109,6 +109,16 @@ return [
             'route' => 'admin.memos.index',
             'active_routes' => ['admin.memos.*'],
             'icon' => 'document-plus',
+            'group' => 'admin',
+            'roles' => 'admin',
+            'module' => null,
+        ],
+        [
+            'key' => 'helpdesk_settings',
+            'label' => 'nav.helpdesk_settings',
+            'route' => 'admin.helpdesk.settings',
+            'active_routes' => ['admin.helpdesk.*'],
+            'icon' => 'chat-bubble',
             'group' => 'admin',
             'roles' => 'admin',
             'module' => null,

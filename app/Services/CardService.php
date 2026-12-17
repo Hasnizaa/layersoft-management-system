@@ -24,7 +24,10 @@ class CardService
             'title' => $data['title'],
             'description' => $data['description'] ?? null,
             'position' => $position,
-            'is_done' => false,
+            'start_at' => $data['start_at'] ?? null,
+            'due_at' => $data['due_at'] ?? null,
+            'is_done' => (bool) ($list->is_done_list ?? false),
+            'completed_at' => $list->is_done_list ? now() : null,
             'is_archived' => false,
             'created_by' => $creator->id,
         ]);
@@ -37,12 +40,19 @@ class CardService
     public function update(Card $card, User $actor, array $data): Card
     {
         $payload = [];
-        foreach (['title', 'description', 'due_at', 'is_done', 'is_archived'] as $field) {
+        foreach (['title', 'description', 'start_at', 'due_at', 'is_done', 'is_archived'] as $field) {
             if (array_key_exists($field, $data)) {
                 $payload[$field] = $data[$field];
             }
         }
-        $before = $card->only(['title', 'due_at', 'is_done', 'is_archived', 'board_list_id']);
+
+        // Manual done toggle updates completed_at.
+        if (array_key_exists('is_done', $payload)) {
+            $payload['is_done'] = (bool) $payload['is_done'];
+            $payload['completed_at'] = $payload['is_done'] ? ($card->completed_at ?: now()) : null;
+        }
+
+        $before = $card->only(['title', 'start_at', 'due_at', 'is_done', 'is_archived', 'board_list_id']);
         if (! empty($payload)) {
             $card->update($payload);
         }
@@ -53,20 +63,50 @@ class CardService
         return $card;
     }
 
+    public function updateDates(Card $card, User $actor, array $data): Card
+    {
+        $payload = [];
+        foreach (['start_at', 'due_at'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $payload[$field] = $data[$field];
+            }
+        }
+        $before = $card->only(['title', 'start_at', 'due_at', 'is_done', 'is_archived', 'board_list_id']);
+        if (! empty($payload)) {
+            $card->update($payload);
+        }
+        $card->refresh();
+        $this->logCardChanges($card, $actor, $before);
+        return $card;
+    }
+
     private function logCardChanges(Card $card, User $actor, array $before): void
     {
         $board = $card->boardList->board;
         if (array_key_exists('is_done', $before) && (bool) $before['is_done'] !== (bool) $card->is_done) {
             $this->activity->log($board, $actor, $card->is_done ? 'card.completed' : 'card.reopened', $card, ['title' => $card->title]);
         }
-        $beforeDue = $before['due_at'] ? (string) $before['due_at'] : null;
+        $beforeDue = $this->fmtDateTime($before['due_at'] ?? null);
         $afterDue = $card->due_at?->format('Y-m-d H:i:s');
-        if (array_key_exists('due_at', $before) && $beforeDue !== $afterDue) {
-            $this->activity->log($board, $actor, 'card.due_changed', $card, ['title' => $card->title, 'due_at' => $afterDue]);
+        $beforeStart = $this->fmtDateTime($before['start_at'] ?? null);
+        $afterStart = $card->start_at?->format('Y-m-d H:i:s');
+        if ((array_key_exists('due_at', $before) && $beforeDue !== $afterDue) || (array_key_exists('start_at', $before) && $beforeStart !== $afterStart)) {
+            $this->activity->log($board, $actor, 'card.dates_changed', $card, [
+                'title' => $card->title,
+                'start_at' => $afterStart,
+                'due_at' => $afterDue,
+            ]);
         }
         if (array_key_exists('is_archived', $before) && (bool) $before['is_archived'] !== (bool) $card->is_archived) {
             $this->activity->log($board, $actor, $card->is_archived ? 'card.archived' : 'card.restored', $card, ['title' => $card->title]);
         }
+    }
+
+    private function fmtDateTime(mixed $value): ?string
+    {
+        if (! $value) return null;
+        if ($value instanceof \DateTimeInterface) return $value->format('Y-m-d H:i:s');
+        return (string) $value;
     }
 
     /**
@@ -81,8 +121,9 @@ class CardService
         }
 
         $fromListName = $sourceList->name;
+        $doneChanged = false;
 
-        DB::transaction(function () use ($card, $sourceList, $targetList, $targetPosition): void {
+        DB::transaction(function () use ($card, $sourceList, $targetList, $targetPosition, &$doneChanged): void {
             $listIds = array_values(array_unique([$sourceList->id, $targetList->id]));
             BoardList::query()->whereIn('id', $listIds)->lockForUpdate()->get();
 
@@ -116,6 +157,12 @@ class CardService
                     $updates = ['position' => $index];
                     if ($item->id === $card->id) {
                         $updates['board_list_id'] = $targetList->id;
+                        $shouldBeDone = (bool) $targetList->is_done_list;
+                        if ((bool) $card->is_done !== $shouldBeDone) {
+                            $updates['is_done'] = $shouldBeDone;
+                            $updates['completed_at'] = $shouldBeDone ? now() : null;
+                            $doneChanged = true;
+                        }
                     }
                     $item->update($updates);
                 }
@@ -129,6 +176,12 @@ class CardService
                 'from' => $fromListName,
                 'to' => $targetList->name,
             ]);
+            if ($doneChanged) {
+                $this->activity->log($targetList->board, $actor, $card->is_done ? 'card.completed' : 'card.reopened', $card, [
+                    'title' => $card->title,
+                    'reason' => 'list_move',
+                ]);
+            }
         }
 
         return $card;
@@ -201,9 +254,12 @@ class CardService
 
     public function cardPayload(Card $card, ?User $viewer = null): array
     {
-        $card->loadMissing(['members:id,name', 'labels:id,board_id,name,color', 'checklists.items', 'comments.user:id,name', 'attachments.user:id,name', 'activities.user:id,name']);
+        $card->loadMissing(['members:id,name', 'labels:id,board_id,name,color', 'checklists.items', 'comments.user:id,name', 'attachments.user:id,name', 'activities.user:id,name', 'boardList.board']);
         $dueAt = $card->due_at;
+        $startAt = $card->start_at;
         $progress = $card->checklistProgress();
+        $board = $card->boardList?->board;
+        $rangeWarning = $this->rangeWarning($card, $board);
 
         return [
             'id' => $card->id,
@@ -211,9 +267,14 @@ class CardService
             'title' => $card->title,
             'description' => $card->description ?? '',
             'position' => $card->position,
+            'start_at' => $startAt?->format('Y-m-d\TH:i'),
+            'start_at_display' => $startAt?->format('d/m/Y H:i'),
             'due_at' => $dueAt?->format('Y-m-d\TH:i'),
             'due_at_display' => $dueAt?->format('d/m/Y H:i'),
+            'duration_days' => $card->durationDays(),
+            'range_warning' => $rangeWarning,
             'is_done' => (bool) $card->is_done,
+            'completed_at' => $card->completed_at?->format('Y-m-d H:i:s'),
             'is_archived' => (bool) $card->is_archived,
             'is_overdue' => $card->isOverdue(),
             'is_due_soon' => $card->isDueSoon(),
@@ -274,6 +335,37 @@ class CardService
                 'created_at_human' => $a->created_at?->locale(app()->getLocale())->diffForHumans(),
             ])->values(),
         ];
+    }
+
+    public function rangeWarning(Card $card, ?Board $board): ?string
+    {
+        if (! $board || (! $board->start_date && ! $board->end_date)) {
+            return null;
+        }
+
+        $start = $card->start_at?->copy()->startOfDay();
+        $end = $card->due_at?->copy()->startOfDay();
+        if (! $start && ! $end) {
+            return null;
+        }
+
+        $boardStart = $board->start_date?->copy()->startOfDay();
+        $boardEnd = $board->end_date?->copy()->startOfDay();
+
+        if ($start && $boardStart && $start->lt($boardStart)) {
+            return __('projects.card_outside_project_range');
+        }
+        if ($start && $boardEnd && $start->gt($boardEnd)) {
+            return __('projects.card_outside_project_range');
+        }
+        if ($end && $boardStart && $end->lt($boardStart)) {
+            return __('projects.card_outside_project_range');
+        }
+        if ($end && $boardEnd && $end->gt($boardEnd)) {
+            return __('projects.card_outside_project_range');
+        }
+
+        return null;
     }
 
     public function initials(string $name): string

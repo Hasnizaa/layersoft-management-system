@@ -22,6 +22,9 @@ return [
         'event' => '#a855f7',    // purple
         'holiday' => '#22c55e',  // green
         'deadline' => '#ef4444', // red
+        'project' => '#c8102e',  // brand
+        'milestone' => '#7c3aed',// purple
+        'card' => '#ef4444',     // red
     ],
 
     'company_event_types' => [

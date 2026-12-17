@@ -12,6 +12,8 @@ class StoreCardRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
+            'start_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', 'date', 'after_or_equal:start_at'],
         ];
     }
 }

@@ -26,8 +26,14 @@
             tab: 'system',
             embedUrl: @js($googleCalendarEmbedUrl),
             googleLoaded: false,
+            calendarFilters: (window.__layersoftCalendarGetFilters ? window.__layersoftCalendarGetFilters() : @js(['leave' => true, 'meeting' => true, 'event' => true, 'holiday' => true, 'deadline' => true, 'project' => true, 'milestone' => true, 'card' => false])),
             init() {
+                if (window.__layersoftCalendarGetFilters) this.calendarFilters = window.__layersoftCalendarGetFilters();
                 this.notifySystemShown();
+            },
+            toggleCalendarType(type) {
+                this.calendarFilters[type] = !this.calendarFilters[type];
+                if (window.__layersoftCalendarSetFilters) window.__layersoftCalendarSetFilters(this.calendarFilters);
             },
             showSystem() {
                 this.tab = 'system';
@@ -62,13 +68,26 @@
 
         <div x-show="tab==='system'" x-cloak>
             <x-card :padding="false" class="p-4 sm:p-5">
-                <div class="flex flex-wrap items-center gap-3 mb-4 text-xs text-ink">
-                    <span class="font-medium text-gray-700">{{ __('calendar.legend') }}:</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full" style="background: {{ $colors['leave'] ?? '#f97316' }}"></span>{{ __('calendar.types.leave') }}</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full" style="background: {{ $colors['meeting'] ?? '#3b82f6' }}"></span>{{ __('calendar.types.meeting') }}</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full" style="background: {{ $colors['event'] ?? '#a855f7' }}"></span>{{ __('calendar.types.event') }}</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full" style="background: {{ $colors['holiday'] ?? '#22c55e' }}"></span>{{ __('calendar.types.holiday') }}</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full" style="background: {{ $colors['deadline'] ?? '#ef4444' }}"></span>{{ __('calendar.types.deadline') }}</span>
+                @php
+                    $legendTypes = ['leave' => 'calendar.types.leave']
+                        + collect($eventTypes)->map(fn ($labelKey, $type) => [$type => $labelKey])->collapse()->all()
+                        + [
+                            'project' => 'calendar.types.project',
+                            'milestone' => 'calendar.types.milestone',
+                            'card' => 'calendar.types.card',
+                        ];
+                @endphp
+                <div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink">
+                    <span class="font-medium text-gray-700">{{ __('calendar.filter_types') }}:</span>
+                    @foreach($legendTypes as $type => $labelKey)
+                        <label class="inline-flex cursor-pointer items-center gap-1.5">
+                            <input type="checkbox" class="rounded border-gray-300 text-brand-600 focus:ring-brand-500"
+                                   :checked="!!calendarFilters[@js($type)]"
+                                   @change="toggleCalendarType(@js($type))">
+                            <span class="h-2.5 w-2.5 rounded-full" style="background: {{ $colors[$type] ?? '#6b7280' }}"></span>
+                            <span :class="calendarFilters[@js($type)] ? 'text-gray-800' : 'text-muted line-through'">{{ __($labelKey) }}</span>
+                        </label>
+                    @endforeach
                 </div>
                 <div id="layersoft-calendar"
                      data-events-url="{{ route('calendar.events') }}"

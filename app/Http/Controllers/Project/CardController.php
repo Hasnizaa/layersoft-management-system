@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Project;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Project\MoveCardRequest;
 use App\Http\Requests\Project\StoreCardRequest;
+use App\Http\Requests\Project\UpdateCardDatesRequest;
 use App\Http\Requests\Project\UpdateCardRequest;
 use App\Models\BoardList;
 use App\Models\Card;
@@ -63,6 +64,17 @@ class CardController extends Controller
         }
 
         return redirect()->route('projects.boards.show', $card->boardList->board_id);
+    }
+
+    public function updateDates(UpdateCardDatesRequest $request, Card $card): JsonResponse
+    {
+        $card->loadMissing(['boardList.board']);
+        Gate::authorize('update', $card);
+
+        $card = $this->cardService->updateDates($card, $request->user(), $request->validated());
+        $card->load(['members:id,name', 'labels', 'checklists.items', 'comments.user:id,name', 'attachments.user:id,name']);
+
+        return response()->json(['ok' => true, 'card' => $this->cardService->cardPayload($card, $request->user())]);
     }
 
     public function move(MoveCardRequest $request, Card $card): JsonResponse

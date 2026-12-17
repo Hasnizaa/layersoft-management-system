@@ -12,7 +12,8 @@ class UpdateCardRequest extends FormRequest
         return [
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
-            'due_at' => ['nullable', 'date'],
+            'start_at' => ['nullable', 'date'],
+            'due_at' => ['nullable', 'date', 'after_or_equal:start_at'],
             'is_done' => ['sometimes', 'boolean'],
             'is_archived' => ['sometimes', 'boolean'],
             'member_ids' => ['sometimes', 'array'],

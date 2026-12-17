@@ -10,3 +10,6 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command(NotifyProjectDueCards::class)->hourly()->name('projects:notify-due')->withoutOverlapping();
+
+Schedule::command('tickets:auto-close')->hourly()->name('tickets:auto-close')->withoutOverlapping();
+Schedule::command('tickets:remind-sla')->hourly()->name('tickets:remind-sla')->withoutOverlapping();

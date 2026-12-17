@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Models\Board;
+use App\Models\BoardMilestone;
 use App\Models\Card;
 use App\Models\Claim;
 use App\Models\Document;
 use App\Models\LeaveRequest;
 use App\Models\Memo;
+use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
@@ -15,6 +17,7 @@ class DashboardService
 {
     public function __construct(
         private readonly LeaveService $leaveService,
+        private readonly ProjectProgressService $projectProgressService,
     ) {}
 
     /**
@@ -82,7 +85,27 @@ class DashboardService
             ->whereMonth('doc_date', now()->month)
             ->count();
 
-        $activeProjectsCount = Board::query()->where('is_archived', false)->count();
+        $activeBoards = Board::query()
+            ->where('is_archived', false)
+            ->with([
+                'lists' => fn ($q) => $q->where('is_archived', false)->select('id', 'board_id', 'is_done_list', 'is_archived', 'position'),
+                'lists.cards' => fn ($q) => $q->where('is_archived', false)->select('id', 'board_list_id', 'is_done', 'is_archived', 'due_at'),
+            ])
+            ->get(['id', 'name', 'status', 'start_date', 'end_date']);
+
+        $activeProjectsCount = $activeBoards->count();
+        $projectHealthSummary = [
+            'on_track' => 0,
+            'at_risk' => 0,
+            'overdue' => 0,
+            'completed' => 0,
+            'no_timeline' => 0,
+        ];
+        foreach ($activeBoards as $board) {
+            $health = $this->projectProgressService->forBoard($board)['health'];
+            $projectHealthSummary[$health] = ($projectHealthSummary[$health] ?? 0) + 1;
+        }
+
         $overdueProjectCardsCount = Card::query()
             ->where('is_done', false)
             ->where('is_archived', false)
@@ -91,12 +114,24 @@ class DashboardService
             ->whereHas('boardList.board', fn ($q) => $q->where('is_archived', false))
             ->count();
 
+        $openTicketsCount = Ticket::query()->open()->count();
+        $unassignedTicketsCount = Ticket::query()->whereNull('assigned_to')->open()->count();
+        $overdueTicketsCount = Ticket::query()->overdue()->count();
+        $resolvedThisWeekCount = Ticket::query()
+            ->where('status', Ticket::STATUS_RESOLVED)
+            ->where('resolved_at', '>=', now()->startOfWeek())
+            ->count();
+
         return [
             'pendingLeaveCount' => $pendingLeaveCount,
             'pendingClaimCount' => $pendingClaimCount,
-            'openTicketsCount' => 0,
+            'openTicketsCount' => $openTicketsCount,
+            'unassignedTicketsCount' => $unassignedTicketsCount,
+            'overdueTicketsCount' => $overdueTicketsCount,
+            'resolvedThisWeekCount' => $resolvedThisWeekCount,
             'activeProjectsCount' => $activeProjectsCount,
             'overdueProjectCardsCount' => $overdueProjectCardsCount,
+            'projectHealthSummary' => $projectHealthSummary,
             'documentsThisMonthCount' => $documentsThisMonthCount,
             'staffOnLeaveToday' => $staffOnLeaveToday,
             'recentActivities' => $recentActivities,
@@ -182,6 +217,47 @@ class DashboardService
                 'url' => $card->boardList?->board ? route('projects.boards.show', $card->boardList->board).'?card='.$card->id : '#',
             ]);
 
+        $upcomingMilestones = BoardMilestone::query()
+            ->with('board:id,name')
+            ->where('is_done', false)
+            ->whereDate('due_date', '>=', now()->toDateString())
+            ->whereDate('due_date', '<=', now()->addDays(14)->toDateString())
+            ->whereHas('board', function ($q) use ($user) {
+                $q->where('is_archived', false);
+                if (! $user->is_admin) {
+                    $q->whereHas('members', fn ($m) => $m->where('users.id', $user->id));
+                }
+            })
+            ->orderBy('due_date')
+            ->take(5)
+            ->get()
+            ->map(fn (BoardMilestone $m) => [
+                'id' => $m->id,
+                'title' => $m->title,
+                'due_date' => $m->due_date,
+                'board_name' => $m->board?->name,
+                'url' => $m->board ? route('projects.boards.show', $m->board) : '#',
+            ]);
+
+        $myDueSoonCards = Card::query()
+            ->with(['boardList.board'])
+            ->where('is_done', false)
+            ->where('is_archived', false)
+            ->whereNotNull('due_at')
+            ->whereBetween('due_at', [now()->startOfDay(), now()->addDays(7)->endOfDay()])
+            ->whereHas('members', fn ($q) => $q->where('users.id', $user->id))
+            ->whereHas('boardList.board', fn ($q) => $q->where('is_archived', false))
+            ->orderBy('due_at')
+            ->take(5)
+            ->get()
+            ->map(fn (Card $card) => [
+                'id' => $card->id,
+                'title' => $card->title,
+                'board_name' => $card->boardList?->board?->name,
+                'due_at' => $card->due_at,
+                'url' => $card->boardList?->board ? route('projects.boards.show', $card->boardList->board).'?card='.$card->id : '#',
+            ]);
+
         return [
             'year' => $year,
             'balances' => $balances,
@@ -191,6 +267,8 @@ class DashboardService
             'projectTasksCount' => $projectTasksCount,
             'overdueProjectTasksCount' => $overdueProjectTasksCount,
             'upcomingProjectTasks' => $upcomingProjectTasks,
+            'upcomingMilestones' => $upcomingMilestones,
+            'myDueSoonCards' => $myDueSoonCards,
         ];
     }
 }

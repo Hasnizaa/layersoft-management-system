@@ -27,8 +27,17 @@ class BoardListController extends Controller
     {
         $list->loadMissing('board');
         Gate::authorize('manageBoardContent', $list->board);
-        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
-        $list->update(['name' => $data['name']]);
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:120'],
+            'is_done_list' => ['sometimes', 'boolean'],
+        ]);
+
+        // Only admin/owner can mark a list as done list.
+        if (array_key_exists('is_done_list', $data)) {
+            Gate::authorize('update', $list->board);
+        }
+
+        $list->update($data);
         return redirect()->route('projects.boards.show', $list->board_id);
     }
 
