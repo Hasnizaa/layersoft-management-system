@@ -61,9 +61,9 @@
                 </div>
 
                 <!-- Footer -->
-                <div class="relative z-10 flex items-center justify-between text-sm text-white/75 border-t border-white/15 pt-6">
-                    <span>&copy; {{ date('Y') }} Layersoft Solution (M) Sdn Bhd</span>
-                    <span>{{ __('All Rights Reserved') }}</span>
+                <div class="relative z-10 flex items-center justify-between gap-4 text-sm text-white/75 border-t border-white/15 pt-6">
+                    <span class="min-w-0 truncate">&copy; {{ date('Y') }} {{ config('company.name') }}</span>
+                    <span class="shrink-0">{{ __('All Rights Reserved') }}</span>
                 </div>
             </div>
 
@@ -84,12 +84,12 @@
                     </a>
                 </div>
 
-                <div class="w-full max-w-md bg-white rounded-2xl shadow-sm border border-gray-200/80 p-8 sm:p-10">
+                <div class="page-enter w-full max-w-md rounded-card border border-gray-200/80 bg-white p-6 shadow-card sm:p-10">
                     {{ $slot }}
                 </div>
 
                 <p class="mt-8 text-center text-xs text-muted lg:hidden">
-                    &copy; {{ date('Y') }} Layersoft Solution (M) Sdn Bhd
+                    &copy; {{ date('Y') }} {{ config('company.name') }}
                 </p>
             </div>
         </div>

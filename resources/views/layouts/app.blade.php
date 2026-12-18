@@ -1,13 +1,8 @@
 @php
     $authUser = Auth::user();
-    $nameParts = preg_split('/\s+/', trim($authUser->name)) ?: [];
-    $initials = collect($nameParts)
-        ->filter()
-        ->take(2)
-        ->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
-        ->implode('');
-    $unreadNotifications = $authUser->unreadNotifications()->latest()->take(10)->get();
+    $latestNotifications = $authUser->notifications()->latest()->take(10)->get();
     $unreadCount = $authUser->unreadNotifications()->count();
+    $breadcrumbs = app(\App\Services\NavigationService::class)->breadcrumb(request(), $authUser);
 @endphp
 
 <!DOCTYPE html>
@@ -27,6 +22,8 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="font-sans antialiased bg-surface text-gray-900">
+        <div id="nav-progress" class="nav-progress" aria-hidden="true"></div>
+
         <div x-data="{ sidebarOpen: false }" class="min-h-screen flex">
             @include('layouts.sidebar')
 
@@ -45,11 +42,28 @@
                             </svg>
                         </button>
 
-                        @isset($header)
-                            <div class="truncate">
-                                {{ $header }}
-                            </div>
-                        @endisset
+                        <div class="min-w-0">
+                            @if (! empty($breadcrumbs))
+                                <nav aria-label="Breadcrumb" class="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-muted">
+                                    @foreach ($breadcrumbs as $crumb)
+                                        @if (! $loop->first)
+                                            <span aria-hidden="true">/</span>
+                                        @endif
+                                        @if (! empty($crumb['url']) && ! $loop->last)
+                                            <a href="{{ $crumb['url'] }}" class="transition-ui hover:text-brand-600">{{ $crumb['label'] }}</a>
+                                        @else
+                                            <span @class(['text-ink' => $loop->last]) @if ($loop->last) aria-current="page" @endif>{{ $crumb['label'] }}</span>
+                                        @endif
+                                    @endforeach
+                                </nav>
+                            @endif
+
+                            @isset($header)
+                                <div class="truncate">
+                                    {{ $header }}
+                                </div>
+                            @endisset
+                        </div>
                     </div>
 
                     <div class="flex items-center gap-3 shrink-0">
@@ -57,62 +71,76 @@
                         <x-locale-switcher />
 
                         <!-- Ikon Loceng Notifikasi -->
-                        <div class="relative" x-data="{ notifOpen: false }" @click.outside="notifOpen = false">
+                        <div
+                            class="relative"
+                            x-data="{
+                                notifOpen: false,
+                                loading: false,
+                                unread: {{ $unreadCount }},
+                                refresh() {
+                                    if (this.loading) return;
+                                    this.loading = true;
+                                    fetch('{{ route('notifications.feed') }}', { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                                        .then((response) => response.ok ? response.json() : null)
+                                        .then((data) => {
+                                            if (! data) return;
+                                            this.unread = data.unread_count;
+                                            this.$refs.menu.innerHTML = data.html;
+                                        })
+                                        .catch(() => {})
+                                        .finally(() => { this.loading = false; });
+                                },
+                                init() {
+                                    setInterval(() => {
+                                        if (document.visibilityState === 'visible') this.refresh();
+                                    }, 60000);
+                                    window.addEventListener('focus', () => this.refresh());
+                                }
+                            }"
+                            @click.outside="notifOpen = false"
+                        >
                             <button
                                 type="button"
                                 @click="notifOpen = !notifOpen"
-                                class="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200/80 bg-white text-ink hover:bg-gray-50 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30 transition"
+                                class="relative inline-flex h-11 w-11 items-center justify-center rounded-control border border-gray-200/80 bg-white text-ink transition-ui hover:bg-gray-50 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
                                 aria-label="{{ __('header.notifications') }}"
                             >
                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
                                 </svg>
-                                @if ($unreadCount > 0)
-                                    <span class="absolute -top-1 -right-1 inline-flex min-w-[1.25rem] h-5 items-center justify-center rounded-full bg-brand-500 px-1 text-[11px] font-bold text-white">
-                                        {{ $unreadCount > 99 ? '99+' : $unreadCount }}
-                                    </span>
-                                @endif
+                                <span
+                                    x-show="unread > 0"
+                                    x-text="unread > 99 ? '99+' : unread"
+                                    class="absolute -top-1 -right-1 inline-flex min-w-[1.25rem] h-5 items-center justify-center rounded-full bg-brand-500 px-1 text-[11px] font-bold text-white"
+                                    style="display: none;"
+                                ></span>
                             </button>
 
                             <div
                                 x-show="notifOpen"
                                 x-transition
-                                class="absolute right-0 mt-2 w-80 origin-top-right rounded-xl bg-white shadow-lg ring-1 ring-black/5 border border-gray-100 overflow-hidden z-30"
+                                class="fixed inset-x-4 top-20 z-50 origin-top-right overflow-hidden rounded-card border border-gray-100 bg-white shadow-pop sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80"
                                 style="display: none;"
                             >
-                                <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50/70">
-                                    <span class="text-sm font-semibold text-gray-900">{{ __('header.notifications') }} ({{ $unreadCount }})</span>
-                                    @if ($unreadCount > 0)
-                                        <form method="POST" action="{{ route('notifications.read-all') }}">
-                                            @csrf
-                                            <button type="submit" class="text-xs font-medium text-brand-600 hover:text-brand-700">
-                                                {{ __('header.mark_all_read') }}
-                                            </button>
-                                        </form>
-                                    @endif
+                                <div x-show="loading" class="space-y-4 p-4" style="display: none;">
+                                    <div class="flex items-center gap-3">
+                                        <x-skeleton width="2rem" height="2rem" rounded="rounded-lg" />
+                                        <div class="flex-1 space-y-2">
+                                            <x-skeleton width="70%" height="0.65rem" />
+                                            <x-skeleton width="45%" height="0.65rem" />
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <x-skeleton width="2rem" height="2rem" rounded="rounded-lg" />
+                                        <div class="flex-1 space-y-2">
+                                            <x-skeleton width="60%" height="0.65rem" />
+                                            <x-skeleton width="35%" height="0.65rem" />
+                                        </div>
+                                    </div>
                                 </div>
 
-                                <div class="max-h-80 overflow-y-auto divide-y divide-gray-100">
-                                    @forelse ($unreadNotifications as $notification)
-                                        <form method="POST" action="{{ route('notifications.read', $notification->id) }}">
-                                            @csrf
-                                            <button type="submit" class="w-full text-left px-4 py-3 hover:bg-gray-50 transition">
-                                                <p class="text-xs font-semibold text-gray-900">
-                                                    {{ $notification->data['title'] ?? __('header.notifications') }}
-                                                </p>
-                                                <p class="mt-0.5 text-xs text-ink">
-                                                    {{ $notification->data['message'] ?? '' }}
-                                                </p>
-                                                <p class="mt-1 text-[11px] text-muted">
-                                                    {{ $notification->created_at->diffForHumans() }}
-                                                </p>
-                                            </button>
-                                        </form>
-                                    @empty
-                                        <div class="px-4 py-6 text-center text-xs text-ink">
-                                            {{ __('header.no_unread_notifications') }}
-                                        </div>
-                                    @endforelse
+                                <div x-ref="menu" x-show="!loading">
+                                    @include('partials.notifications-menu', ['notifications' => $latestNotifications, 'unreadCount' => $unreadCount])
                                 </div>
                             </div>
                         </div>
@@ -122,11 +150,9 @@
                             <button
                                 type="button"
                                 @click="open = !open"
-                                class="inline-flex items-center gap-2.5 rounded-xl border border-gray-200/80 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-brand-500/30 transition"
+                                class="inline-flex min-h-[2.75rem] items-center gap-2.5 rounded-control border border-gray-200/80 bg-white px-2.5 py-1.5 text-sm font-medium text-gray-700 transition-ui hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
                             >
-                                <span class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-600 border border-brand-200">
-                                    {{ $initials ?: 'U' }}
-                                </span>
+                                <x-avatar :name="$authUser->name" size="sm" />
                                 <span class="hidden sm:inline max-w-[160px] truncate text-gray-900 font-medium">
                                     {{ $authUser->name }}
                                 </span>
@@ -161,6 +187,16 @@
                                         </svg>
                                         <span>{{ __('header.profile') }}</span>
                                     </a>
+
+                                    <a
+                                        href="{{ route('settings.notifications.edit') }}"
+                                        class="flex items-center gap-2.5 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-brand-600 transition"
+                                    >
+                                        <svg class="h-4 w-4 text-muted" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+                                        </svg>
+                                        <span>{{ __('notifications.settings.title') }}</span>
+                                    </a>
                                 </div>
 
                                 <div class="py-1">
@@ -183,7 +219,7 @@
                 </header>
 
                 <!-- Kandungan Utama -->
-                <main class="flex-1 p-4 sm:p-6 lg:p-8">
+                <main class="page-enter flex-1 p-4 sm:p-6 lg:p-8">
                     @if (session('status'))
                         <div class="mb-6 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
                             <svg class="h-5 w-5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">

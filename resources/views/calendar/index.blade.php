@@ -3,24 +3,19 @@
         <h1 class="text-lg font-semibold text-gray-900">{{ __('calendar.title') }}</h1>
     </x-slot>
 
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-6">
-        <div>
-            <h2 class="text-2xl font-bold tracking-tight text-gray-900">{{ __('calendar.title') }}</h2>
-            <p class="mt-1 text-sm text-ink">{{ __('calendar.subtitle') }}</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ $googleCalendarUrl }}" target="_blank" rel="noopener noreferrer"
-               class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">
-                <svg class="h-4 w-4 text-brand-500" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg>
+    <x-page-header :title="__('calendar.title')" :subtitle="__('calendar.subtitle')">
+        <x-slot name="actions">
+            <x-button variant="secondary" :href="$googleCalendarUrl" target="_blank" rel="noopener noreferrer">
+                <svg class="h-4 w-4 text-brand-500" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg>
                 {{ __('calendar.open_google') }}
-            </a>
-            @if(auth()->user()->is_admin)
+            </x-button>
+            @if (auth()->user()->is_admin)
                 <x-button variant="primary" type="button" onclick="window.dispatchEvent(new CustomEvent('open-calendar-create'))">
                     {{ __('calendar.add_event') }}
                 </x-button>
             @endif
-        </div>
-    </div>
+        </x-slot>
+    </x-page-header>
 
     <div x-data="{
             tab: 'system',

@@ -64,8 +64,8 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="px-4 py-10 text-center text-ink">
-                        {{ __('No claims found.') }}
+                    <td colspan="6" class="px-4 py-4">
+                        <x-empty-state compact icon="folder" :title="__('No claims found.')" />
                     </td>
                 </tr>
             @endforelse

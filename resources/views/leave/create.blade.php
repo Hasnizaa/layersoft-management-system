@@ -5,6 +5,10 @@
             'name' => $type->name,
         ],
     ]);
+
+    $leaveTypeOptions = $leaveTypes->mapWithKeys(fn ($type) => [
+        $type->id => $type->name.' ('.$type->code.')'.($type->requires_attachment ? ' - '.__('Attachment Required') : ''),
+    ])->all();
 @endphp
 
 <x-app-layout>
@@ -50,54 +54,34 @@
             >
                 @csrf
 
-                <div>
-                    <x-input-label for="leave_type_id" :value="__('Leave Type')" />
-                    <select
-                        id="leave_type_id"
-                        name="leave_type_id"
-                        x-model="leaveTypeId"
-                        required
-                        class="mt-1.5 block w-full rounded-lg border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
-                    >
-                        @foreach ($leaveTypes as $type)
-                            <option value="{{ $type->id }}">
-                                {{ $type->name }} ({{ $type->code }}){{ $type->requires_attachment ? ' - ' . __('Attachment Required') : '' }}
-                            </option>
-                        @endforeach
-                    </select>
-                    <x-input-error :messages="$errors->get('leave_type_id')" class="mt-2" />
-                </div>
+                <x-select
+                    id="leave_type_id"
+                    name="leave_type_id"
+                    :label="__('Leave Type')"
+                    :options="$leaveTypeOptions"
+                    :selected="old('leave_type_id', $leaveTypes->first()?->id)"
+                    x-model="leaveTypeId"
+                    required
+                />
 
                 <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                    <div>
-                        <x-input-label for="start_date" :value="__('Start Date')" />
-                        <x-text-input id="start_date" name="start_date" type="date" x-model="startDate" class="mt-1.5 block w-full" required />
-                        <x-input-error :messages="$errors->get('start_date')" class="mt-2" />
-                    </div>
-
-                    <div>
-                        <x-input-label for="end_date" :value="__('End Date')" />
-                        <x-text-input id="end_date" name="end_date" type="date" x-model="endDate" class="mt-1.5 block w-full" required />
-                        <x-input-error :messages="$errors->get('end_date')" class="mt-2" />
-                    </div>
+                    <x-input id="start_date" name="start_date" type="date" x-model="startDate" :label="__('Start Date')" required />
+                    <x-input id="end_date" name="end_date" type="date" x-model="endDate" :label="__('End Date')" required />
                 </div>
 
-                <div class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-ink">
+                <div class="rounded-control border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-ink">
                     {{ __('Estimated working days requested:') }}
                     <span class="font-bold text-gray-900" x-text="workingDays"></span> {{ __('dashboard.days') }}
                 </div>
 
-                <div>
-                    <x-input-label for="reason" :value="__('Reason')" />
-                    <textarea
-                        id="reason"
-                        name="reason"
-                        rows="3"
-                        required
-                        class="mt-1.5 block w-full rounded-lg border-gray-300 shadow-sm focus:border-brand-500 focus:ring-brand-500"
-                    >{{ old('reason') }}</textarea>
-                    <x-input-error :messages="$errors->get('reason')" class="mt-2" />
-                </div>
+                <x-textarea
+                    id="reason"
+                    name="reason"
+                    :label="__('Reason')"
+                    :rows="3"
+                    :value="old('reason')"
+                    required
+                />
 
                 <div>
                     <x-input-label for="attachment" :value="__('Attachment (JPG, PNG, PDF - Max 5MB)')" />
@@ -127,8 +111,11 @@
         </x-card>
 
         <x-card class="h-fit">
-            <h3 class="text-base font-semibold text-gray-900">{{ __('Current Leave Balance (:year)', ['year' => $year]) }}</h3>
-            <div class="mt-4 space-y-3">
+            <x-slot name="header">
+                <h3 class="text-base font-semibold text-gray-900">{{ __('Current Leave Balance (:year)', ['year' => $year]) }}</h3>
+            </x-slot>
+
+            <div class="space-y-3">
                 @foreach ($balances as $balance)
                     <div class="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3.5 py-2.5 text-sm">
                         <span class="font-medium text-gray-800">{{ $balance->leaveType->name }}</span>

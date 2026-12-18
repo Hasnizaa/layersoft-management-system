@@ -18,6 +18,7 @@ return [
             'group' => 'me',
             'roles' => 'user',
             'module' => 'leave',
+            'badge' => 'pending_leave',
         ],
         [
             'key' => 'my_claims',
@@ -28,6 +29,7 @@ return [
             'group' => 'me',
             'roles' => 'user',
             'module' => 'claim',
+            'badge' => 'pending_claims',
         ],
 
         // Kumpulan: Kerja / Work (kedua-dua role; user ikut akses modul)
@@ -60,6 +62,7 @@ return [
             'group' => 'work',
             'roles' => 'both',
             'module' => 'helpdesk',
+            'badge' => 'open_tickets',
         ],
         [
             'key' => 'documents',
@@ -92,6 +95,7 @@ return [
             'group' => 'admin',
             'roles' => 'admin',
             'module' => null,
+            'badge' => 'pending_leave',
         ],
         [
             'key' => 'claim_approvals',
@@ -102,6 +106,7 @@ return [
             'group' => 'admin',
             'roles' => 'admin',
             'module' => null,
+            'badge' => 'pending_claims',
         ],
         [
             'key' => 'manage_memos',
@@ -119,6 +124,16 @@ return [
             'route' => 'admin.helpdesk.settings',
             'active_routes' => ['admin.helpdesk.*'],
             'icon' => 'chat-bubble',
+            'group' => 'admin',
+            'roles' => 'admin',
+            'module' => null,
+        ],
+        [
+            'key' => 'mail_settings',
+            'label' => 'nav.mail_settings',
+            'route' => 'admin.mail-settings.index',
+            'active_routes' => ['admin.mail-settings.*'],
+            'icon' => 'mail',
             'group' => 'admin',
             'roles' => 'admin',
             'module' => null,

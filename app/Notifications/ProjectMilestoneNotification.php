@@ -2,62 +2,77 @@
 
 namespace App\Notifications;
 
-use App\Models\Board;
 use App\Models\BoardMilestone;
-use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class ProjectMilestoneNotification extends Notification
+class ProjectMilestoneNotification extends AppNotification
 {
-    use Queueable;
-
     public function __construct(
         public readonly BoardMilestone $milestone,
         public readonly string $phase,
     ) {}
 
-    public function via(object $notifiable): array
+    public function eventKey(): string
     {
-        return ['database', 'mail'];
+        return 'project.milestone_due';
     }
 
-    public function toMail(object $notifiable): MailMessage
+    protected function title(object $notifiable): string
     {
-        $locale = $notifiable->locale ?? app()->getLocale();
-        $board = $this->milestone->board;
-        $due = $this->milestone->due_date->format('d/m/Y');
-        $isOverdue = $this->phase === 'overdue';
-        $subject = __($isOverdue ? 'projects.milestone_overdue_subject' : 'projects.milestone_due_soon_subject', ['title' => $this->milestone->title], $locale);
-        $body = __($isOverdue ? 'projects.milestone_overdue_body' : 'projects.milestone_due_soon_body', ['title' => $this->milestone->title, 'board' => $board->name, 'due' => $due], $locale);
-
-        return (new MailMessage)
-            ->subject($subject)
-            ->greeting(__('notifications.greeting', ['name' => $notifiable->name], $locale))
-            ->line($body)
-            ->action(__('projects.open_board', [], $locale), route('projects.boards.show', $board))
-            ->line(__('notifications.thank_you', [], $locale));
+        return $this->isOverdue()
+            ? __('projects.milestone_overdue_subject', ['title' => $this->milestone->title])
+            : __('projects.milestone_due_soon_subject', ['title' => $this->milestone->title]);
     }
 
-    public function toArray(object $notifiable): array
+    protected function body(object $notifiable): string
     {
-        $board = $this->milestone->board;
-        $due = $this->milestone->due_date->format('d/m/Y');
-        $isOverdue = $this->phase === 'overdue';
+        return $this->message();
+    }
+
+    protected function url(object $notifiable): string
+    {
+        return route('projects.boards.show', $this->milestone->board);
+    }
+
+    protected function extraData(object $notifiable): array
+    {
         return [
             'type' => 'project_milestone',
             'phase' => $this->phase,
             'milestone_id' => $this->milestone->id,
             'milestone_title' => $this->milestone->title,
-            'board_id' => $board->id,
-            'board_name' => $board->name,
+            'board_id' => $this->milestone->board->id,
+            'board_name' => $this->milestone->board->name,
             'due_date' => $this->milestone->due_date->format('Y-m-d'),
-            'url' => route('projects.boards.show', $board),
-            'message' => __($isOverdue ? 'projects.milestone_overdue_body' : 'projects.milestone_due_soon_body', [
-                'title' => $this->milestone->title,
-                'board' => $board->name,
-                'due' => $due,
-            ], $notifiable->locale ?? app()->getLocale()),
         ];
+    }
+
+    protected function mailSubject(object $notifiable): string
+    {
+        return $this->title($notifiable);
+    }
+
+    protected function mailAction(object $notifiable): ?array
+    {
+        return ['label' => __('projects.open_board'), 'url' => $this->url($notifiable)];
+    }
+
+    private function message(): string
+    {
+        return $this->isOverdue()
+            ? __('projects.milestone_overdue_body', [
+                'title' => $this->milestone->title,
+                'board' => $this->milestone->board->name,
+                'due' => $this->milestone->due_date->format('d/m/Y'),
+            ])
+            : __('projects.milestone_due_soon_body', [
+                'title' => $this->milestone->title,
+                'board' => $this->milestone->board->name,
+                'due' => $this->milestone->due_date->format('d/m/Y'),
+            ]);
+    }
+
+    private function isOverdue(): bool
+    {
+        return $this->phase === 'overdue';
     }
 }

@@ -18,7 +18,9 @@ use App\Http\Controllers\ModulePlaceholderController;
 use App\Http\Controllers\Helpdesk\PublicTicketController;
 use App\Http\Controllers\Helpdesk\TicketController;
 use App\Http\Controllers\Admin\HelpdeskSettingController;
+use App\Http\Controllers\Admin\MailSettingsController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\NotificationSettingsController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Project\ActivityController;
 use App\Http\Controllers\Project\AttachmentController;
@@ -178,8 +180,17 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     // Notifikasi dalam sistem
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+    Route::post('/notifications/{notification}/unread', [NotificationController::class, 'markAsUnread'])->name('notifications.unread');
+    Route::delete('/notifications/{notification}', [NotificationController::class, 'destroy'])->name('notifications.destroy');
+
+    // Tetapan notifikasi peribadi
+    Route::get('/settings/notifications', [NotificationSettingsController::class, 'edit'])->name('settings.notifications.edit');
+    Route::put('/settings/notifications', [NotificationSettingsController::class, 'update'])->name('settings.notifications.update');
+    Route::post('/settings/notifications/reset', [NotificationSettingsController::class, 'reset'])->name('settings.notifications.reset');
 
 
     Route::middleware('can.access:helpdesk')->group(function () {
@@ -207,6 +218,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     // Pentadbiran ÔÇö admin sahaja
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
         Route::get('/helpdesk', [HelpdeskSettingController::class, 'index'])->name('helpdesk.settings');
+
+        Route::get('/mail-settings', [MailSettingsController::class, 'index'])->name('mail-settings.index');
+        Route::post('/mail-settings/test', [MailSettingsController::class, 'sendTest'])
+            ->middleware('throttle:3,1')
+            ->name('mail-settings.test');
         Route::post('/helpdesk/categories', [HelpdeskSettingController::class, 'storeCategory'])->name('helpdesk.categories.store');
         Route::put('/helpdesk/categories/{category}', [HelpdeskSettingController::class, 'updateCategory'])->name('helpdesk.categories.update');
         Route::post('/helpdesk/canned', [HelpdeskSettingController::class, 'storeCanned'])->name('helpdesk.canned.store');

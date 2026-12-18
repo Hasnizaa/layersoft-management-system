@@ -31,6 +31,28 @@ export default {
                 sidebar: 'rgb(var(--neutral-sidebar) / <alpha-value>)',
                 muted: 'rgb(var(--neutral-muted) / <alpha-value>)',
                 ink: 'rgb(var(--neutral-text) / <alpha-value>)',
+                success: 'rgb(var(--status-success) / <alpha-value>)',
+                warning: 'rgb(var(--status-warning) / <alpha-value>)',
+                danger: 'rgb(var(--status-danger) / <alpha-value>)',
+                info: 'rgb(var(--status-info) / <alpha-value>)',
+            },
+            borderRadius: {
+                control: '0.625rem',
+                card: '0.875rem',
+            },
+            boxShadow: {
+                soft: '0 1px 2px 0 rgb(16 24 40 / 0.04), 0 1px 3px 0 rgb(16 24 40 / 0.06)',
+                card: '0 1px 3px 0 rgb(16 24 40 / 0.08), 0 8px 24px -12px rgb(16 24 40 / 0.12)',
+                pop: '0 12px 32px -12px rgb(16 24 40 / 0.24)',
+            },
+            fontSize: {
+                display: ['2.25rem', { lineHeight: '2.5rem', letterSpacing: '-0.025em', fontWeight: '700' }],
+                title: ['1.5rem', { lineHeight: '2rem', letterSpacing: '-0.02em', fontWeight: '700' }],
+                section: ['1.125rem', { lineHeight: '1.75rem', fontWeight: '600' }],
+            },
+            transitionDuration: {
+                150: '150ms',
+                200: '200ms',
             },
         },
     },

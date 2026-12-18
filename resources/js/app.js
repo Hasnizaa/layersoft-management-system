@@ -989,4 +989,105 @@ window.projectBoard = projectBoard;
 document.addEventListener('DOMContentLoaded', initCalendar);
 document.addEventListener('livewire:navigated', initCalendar);
 
+/* --------------------------------------------------------------------------
+   UI shell interactions
+   -------------------------------------------------------------------------- */
+
+function initNavigationProgress() {
+    const bar = document.getElementById('nav-progress');
+    if (!bar) return;
+
+    let timer = null;
+
+    const finish = () => {
+        clearTimeout(timer);
+        bar.classList.remove('is-active');
+        bar.classList.add('is-done');
+        window.setTimeout(() => {
+            bar.classList.remove('is-done');
+            bar.style.width = '0';
+        }, 250);
+    };
+
+    const start = () => {
+        bar.classList.remove('is-done');
+        bar.style.width = '';
+        // Force a reflow so the width transition restarts on quick navigations.
+        void bar.offsetWidth;
+        bar.classList.add('is-active');
+        clearTimeout(timer);
+        timer = window.setTimeout(finish, 8000);
+    };
+
+    const isNavigable = (anchor) => {
+        if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return false;
+        if (anchor.closest('[data-no-progress]')) return false;
+        const href = anchor.getAttribute('href') || '';
+        if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:') || href.startsWith('javascript:')) return false;
+        const url = new URL(anchor.href, window.location.href);
+        if (url.origin !== window.location.origin) return false;
+        return !(url.pathname === window.location.pathname && url.search === window.location.search && url.hash);
+    };
+
+    document.addEventListener('click', (event) => {
+        const anchor = event.target.closest('a[href]');
+        if (!anchor || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (isNavigable(anchor)) start();
+    });
+
+    document.addEventListener('submit', (event) => {
+        if (!event.defaultPrevented) start();
+    });
+
+    window.addEventListener('pageshow', finish);
+}
+
+function initSubmitLoading() {
+    document.addEventListener('submit', (event) => {
+        if (event.defaultPrevented) return;
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+
+        const submitter = event.submitter;
+        const button = submitter instanceof HTMLButtonElement
+            ? submitter
+            : form.querySelector('button[type="submit"]:not([disabled]), button:not([type])');
+        if (!button || button.dataset.noLoading === 'true') return;
+
+        if (!button.querySelector('.btn-spinner')) {
+            const spinner = document.createElement('span');
+            spinner.className = 'btn-spinner spinner h-4 w-4';
+            spinner.setAttribute('aria-hidden', 'true');
+            spinner.innerHTML = '<svg viewBox="0 0 24 24" fill="none" class="h-4 w-4"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z"></path></svg>';
+            button.appendChild(spinner);
+        }
+
+        button.classList.add('is-loading');
+        button.setAttribute('aria-busy', 'true');
+
+        // Disable after the submit event so any button value still reaches the payload.
+        window.setTimeout(() => { button.disabled = true; }, 0);
+    });
+}
+
+function initResponsiveTables() {
+    document.querySelectorAll('.responsive-table').forEach((table) => {
+        const headers = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+        table.querySelectorAll('tbody tr').forEach((row) => {
+            [...row.children].forEach((cell, index) => {
+                if (cell.tagName !== 'TD') return;
+                if (cell.hasAttribute('colspan')) {
+                    cell.dataset.label = '';
+                    return;
+                }
+                if (!cell.dataset.label && headers[index]) cell.dataset.label = headers[index];
+            });
+        });
+    });
+}
+
+initNavigationProgress();
+initSubmitLoading();
+initResponsiveTables();
+
 Alpine.start();

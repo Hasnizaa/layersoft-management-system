@@ -18,6 +18,13 @@
   --neutral-sidebar: 43 43 43;    /* #2b2b2b */
   --neutral-muted: 107 107 107;   /* #6b6b6b */
   --neutral-text: 107 107 107;    /* #6b6b6b */
+  --status-success: 22 163 74;    /* #16a34a */
+  --status-warning: 217 119 6;    /* #d97706 */
+  --status-danger: 220 38 38;     /* #dc2626 */
+  --status-info: 37 99 235;       /* #2563eb */
+  --ui-radius-control: 0.625rem;
+  --ui-radius-card: 0.875rem;
+  --ui-transition: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 [x-cloak] { display: none !important; }
@@ -62,4 +69,156 @@
 @media (max-width: 640px) {
   #layersoft-calendar .fc-toolbar { flex-direction: column; gap: 0.5rem; }
   #layersoft-calendar .fc-toolbar-title { font-size: 1rem; }
+}
+
+/* --------------------------------------------------------------------------
+   Design system utilities
+   -------------------------------------------------------------------------- */
+
+html { -webkit-text-size-adjust: 100%; }
+
+body { text-rendering: optimizeLegibility; }
+
+::selection {
+  background: rgb(var(--brand-200));
+  color: rgb(var(--brand-900));
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 9999px; }
+
+/* Consistent, visible keyboard focus. */
+.focus-ring:focus-visible,
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid rgb(var(--brand-500));
+  outline-offset: 2px;
+}
+
+.transition-ui {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity, width;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Light page fade-in. */
+.page-enter {
+  animation: page-enter 180ms ease-out both;
+}
+
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Thin navigation progress bar (driven by resources/js/app.js). */
+.nav-progress {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 70;
+  height: 2px;
+  width: 0;
+  opacity: 0;
+  background: rgb(var(--brand-500));
+  box-shadow: 0 0 8px rgb(var(--brand-500) / 0.6);
+  transition: width 180ms ease, opacity 180ms ease;
+  pointer-events: none;
+}
+
+.nav-progress.is-active {
+  opacity: 1;
+  width: 70%;
+}
+
+.nav-progress.is-done {
+  opacity: 0;
+  width: 100%;
+}
+
+/* Submit button loading state. */
+.btn-spinner { display: none; }
+.is-loading .btn-label { opacity: 0.55; }
+.is-loading .btn-spinner { display: inline-flex; }
+
+.spinner {
+  animation: spinner 700ms linear infinite;
+}
+
+@keyframes spinner {
+  to { transform: rotate(360deg); }
+}
+
+/* Skeleton shimmer. */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #eef0f3;
+}
+
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent);
+  animation: skeleton-sweep 1.4s infinite;
+}
+
+@keyframes skeleton-sweep {
+  100% { transform: translateX(100%); }
+}
+
+/* Responsive tables: stack rows into cards on small screens. */
+@media (max-width: 639px) {
+  .responsive-table thead { display: none; }
+  .responsive-table tbody { display: block; }
+  .responsive-table tbody tr {
+    display: block;
+    padding: 0.875rem 1rem;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  .responsive-table tbody tr:last-child { border-bottom: 0; }
+  .responsive-table tbody td {
+    display: block;
+    width: 100%;
+    padding: 0.3rem 0 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    border: 0;
+  }
+  .responsive-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: rgb(var(--neutral-muted));
+  }
+  .responsive-table tbody td:not([data-label])::before { content: none; }
+  .responsive-table tbody td[colspan] { text-align: center !important; }
+}
+
+/* Respect reduced-motion preferences everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

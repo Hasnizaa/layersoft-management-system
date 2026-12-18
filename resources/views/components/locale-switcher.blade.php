@@ -2,7 +2,7 @@
     $currentLocale = app()->getLocale();
 @endphp
 
-<div {{ $attributes->merge(['class' => 'inline-flex items-center rounded-xl border border-gray-200/80 bg-gray-50 p-0.5 text-xs font-semibold']) }} role="group" aria-label="{{ __('Language') }}">
+<div {{ $attributes->merge(['class' => 'inline-flex items-center rounded-control border border-gray-200/80 bg-gray-50 p-0.5 text-xs font-semibold']) }} role="group" aria-label="{{ __('Language') }}">
     <form method="POST" action="{{ route('locale.update') }}" class="inline">
         @csrf
         <input type="hidden" name="locale" value="ms">

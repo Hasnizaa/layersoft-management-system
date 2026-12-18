@@ -5,154 +5,203 @@
 
     <div class="space-y-6">
         <!-- Kad Sambutan -->
-        <x-card>
-            <h2 class="text-2xl font-bold tracking-tight text-gray-900">
-                {{ __('dashboard.welcome', ['name' => Auth::user()->name]) }}
-            </h2>
-            <p class="mt-1.5 text-sm text-ink">
-                {{ __('dashboard.user_subtitle') }}
-            </p>
-        </x-card>
+        <div class="relative overflow-hidden rounded-card bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 p-6 text-white shadow-card sm:p-8">
+            <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+                <div class="absolute -right-16 -top-20 h-64 w-64 rounded-full border border-white/15 bg-white/5"></div>
+                <div class="absolute -bottom-24 right-24 h-52 w-52 rounded-full border border-white/10"></div>
+            </div>
 
-        <!-- Kad Baki Cuti (AL & MC) + Tugasan Projek Saya -->
-        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                <div class="min-w-0">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-white/70">{{ now()->translatedFormat('l, d F Y') }}</p>
+                    <h2 class="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{{ __('dashboard.welcome', ['name' => Auth::user()->name]) }}</h2>
+                    <p class="mt-2 max-w-2xl text-sm text-white/85">{{ __('dashboard.user_subtitle') }}</p>
+                </div>
+
+                <div class="flex shrink-0 flex-wrap gap-2">
+                    @if (Auth::user()->canAccess('leave'))
+                        <x-button variant="secondary" size="sm" :href="route('leave.create')">
+                            {{ __('Apply for Leave') }}
+                        </x-button>
+                    @endif
+                    @if (Auth::user()->canAccess('claim'))
+                        <x-button variant="secondary" size="sm" :href="route('claims.create')">
+                            {{ __('New Claim') }}
+                        </x-button>
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        <!-- Baki Cuti + Tugasan Projek -->
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             @foreach ($balances as $balance)
-                <x-card>
-                    <div class="flex items-start justify-between">
-                        <div>
-                            <p class="text-sm font-medium text-ink">
-                                {{ $balance->leaveType->name }} ({{ $balance->leaveType->code }})
-                            </p>
-                            <p class="mt-2 text-3xl font-bold tracking-tight text-gray-900">
+                @php
+                    $entitled = max(1, (int) $balance->entitled_days);
+                    $percent = min(100, max(0, (int) round($balance->remainingDays() / $entitled * 100)));
+                    $circumference = 2 * M_PI * 20;
+                @endphp
+                <x-card class="transition-ui hover:shadow-card">
+                    <div class="flex items-center justify-between gap-4">
+                        <div class="min-w-0">
+                            <p class="truncate text-sm font-semibold text-gray-900">{{ $balance->leaveType->name }}</p>
+                            <p class="text-xs text-muted">{{ $balance->leaveType->code }} &middot; {{ $year }}</p>
+                            <p class="mt-2 text-2xl font-bold tracking-tight text-gray-900">
                                 {{ $balance->remainingDays() }}
-                                <span class="text-sm font-normal text-muted">{{ __('dashboard.days_remaining') }}</span>
+                                <span class="text-xs font-normal text-muted">{{ __('dashboard.days_remaining') }}</span>
                             </p>
                         </div>
-                        <x-badge status="brand">{{ $year }}</x-badge>
+
+                        <div class="relative h-16 w-16 shrink-0">
+                            <svg viewBox="0 0 48 48" class="h-16 w-16 -rotate-90" aria-hidden="true">
+                                <circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="4" class="text-gray-100" />
+                                <circle
+                                    cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"
+                                    class="text-brand-500 transition-all duration-500"
+                                    stroke-dasharray="{{ $circumference }}"
+                                    stroke-dashoffset="{{ $circumference - ($circumference * $percent / 100) }}"
+                                />
+                            </svg>
+                            <span class="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-brand-700">{{ $percent }}%</span>
+                        </div>
                     </div>
+
                     <div class="mt-4 flex items-center justify-between border-t border-gray-100 pt-3 text-xs text-ink">
-                        <span>{{ __('dashboard.entitled') }}: <strong class="text-gray-900">{{ $balance->entitled_days }}</strong> {{ __('dashboard.days') }}</span>
-                        <span>{{ __('dashboard.used') }}: <strong class="text-gray-900">{{ $balance->used_days }}</strong> {{ __('dashboard.days') }}</span>
+                        <span>{{ __('dashboard.entitled') }}: <strong class="text-gray-900">{{ $balance->entitled_days }}</strong></span>
+                        <span>{{ __('dashboard.used') }}: <strong class="text-gray-900">{{ $balance->used_days }}</strong></span>
                     </div>
                 </x-card>
             @endforeach
 
-            <!-- Tugasan Projek Saya -->
-            <x-card>
-                <div class="flex items-start justify-between">
-                    <div>
-                        <p class="text-sm font-medium text-ink">{{ __('dashboard.my_project_tasks') }}</p>
-                        <p class="mt-2 text-3xl font-bold tracking-tight text-gray-900">{{ $projectTasksCount }}</p>
-                    </div>
-                    <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                        <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125Z" />
-                        </svg>
-                    </div>
-                </div>
-                <div class="mt-4 border-t border-gray-100 pt-3 text-xs text-ink flex items-center justify-between">
-                    <span>{{ __('dashboard.overdue') }}: <span class="font-semibold {{ ($overdueProjectTasksCount ?? 0) > 0 ? 'text-red-600' : 'text-gray-900' }}">{{ $overdueProjectTasksCount ?? 0 }}</span></span>
-                    @if (Auth::user()->canAccess('project'))
-                        <a href="{{ route('modules.project') }}" class="text-brand-600 hover:text-brand-700 font-medium">{{ __('dashboard.view_all') }}</a>
-                    @endif
-                </div>
-                @if(!empty($upcomingProjectTasks) && $upcomingProjectTasks->count())
-                    <ul class="mt-3 space-y-1.5">
-                        @foreach($upcomingProjectTasks as $task)
-                            <li>
-                                <a href="{{ $task['url'] }}" class="flex items-center justify-between gap-2 text-xs hover:text-brand-600">
-                                    <span class="truncate text-gray-800">{{ $task['title'] }}</span>
-                                    <span class="{{ $task['is_overdue'] ? 'text-red-600 font-medium' : 'text-muted' }}">{{ $task['due_at'] ? $task['due_at']->format('d/m') : '?' }}</span>
-                                </a>
-                            </li>
-                        @endforeach
-                    </ul>
+            <x-stat-card
+                :label="__('dashboard.my_project_tasks')"
+                :value="$projectTasksCount"
+                icon="view-columns"
+                tone="success"
+                :hint="__('dashboard.overdue').': '.$overdueProjectTasksCount"
+                :href="Auth::user()->canAccess('project') ? route('modules.project') : null"
+            >
+                @if (Auth::user()->canAccess('project'))
+                    <x-slot name="footer">
+                        <a href="{{ route('modules.project') }}" class="font-medium text-brand-600 hover:text-brand-700">{{ __('dashboard.view_all') }} &rarr;</a>
+                    </x-slot>
                 @endif
+            </x-stat-card>
+        </div>
+
+        <!-- Tugasan Akan Datang & Milestone -->
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <x-card :padding="false">
+                <x-slot name="header">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">{{ __('dashboard.my_project_tasks') }}</h3>
+                        @if (Auth::user()->canAccess('project'))
+                            <a href="{{ route('modules.project') }}" class="text-xs font-medium text-brand-600 hover:text-brand-700">{{ __('dashboard.view_all') }} &rarr;</a>
+                        @endif
+                    </div>
+                </x-slot>
+
+                <div class="divide-y divide-gray-100">
+                    @forelse ($upcomingProjectTasks as $task)
+                        <a href="{{ $task['url'] }}" class="flex items-center justify-between gap-4 px-6 py-3.5 transition-ui hover:bg-gray-50/80">
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-medium text-gray-900">{{ $task['title'] }}</p>
+                                <p class="text-xs text-muted">{{ $task['board_name'] }}</p>
+                            </div>
+                            <span @class(['shrink-0 text-xs font-semibold', 'text-danger' => $task['is_overdue'], 'text-muted' => ! $task['is_overdue']])>
+                                {{ $task['due_at'] ? $task['due_at']->format('d/m') : '&mdash;' }}
+                            </span>
+                        </a>
+                    @empty
+                        <x-empty-state compact icon="check" :title="__('dashboard.no_upcoming_tasks')" />
+                    @endforelse
+                </div>
             </x-card>
 
-            <!-- Milestone & Kad Projek Akan Datang -->
             <x-card>
-                <h3 class="text-sm font-semibold text-gray-900">{{ __('dashboard.upcoming_milestones') }}</h3>
-                @forelse($upcomingMilestones as $milestone)
-                    <a href="{{ $milestone['url'] }}" class="mt-3 flex items-center justify-between gap-3 text-xs hover:text-brand-600">
-                        <span class="truncate text-gray-800">{{ $milestone['title'] }} <span class="text-muted">({{ $milestone['board_name'] }})</span></span>
-                        <span class="shrink-0 font-medium text-purple-700">{{ $milestone['due_date']->format('d/m') }}</span>
-                    </a>
-                @empty
-                    <p class="mt-3 text-xs text-muted">{{ __('dashboard.no_upcoming_milestones') }}</p>
-                @endforelse
+                <x-slot name="header">
+                    <h3 class="text-base font-semibold text-gray-900">{{ __('dashboard.upcoming_milestones') }}</h3>
+                </x-slot>
+
+                <div class="space-y-3">
+                    @forelse ($upcomingMilestones as $milestone)
+                        <a href="{{ $milestone['url'] }}" class="flex items-center justify-between gap-3 text-xs transition-ui hover:text-brand-600">
+                            <span class="truncate text-gray-800">{{ $milestone['title'] }} <span class="text-muted">({{ $milestone['board_name'] }})</span></span>
+                            <span class="shrink-0 font-medium text-purple-700">{{ $milestone['due_date']->format('d/m') }}</span>
+                        </a>
+                    @empty
+                        <p class="text-xs text-muted">{{ __('dashboard.no_upcoming_milestones') }}</p>
+                    @endforelse
+                </div>
 
                 <h3 class="mt-5 border-t border-gray-100 pt-4 text-sm font-semibold text-gray-900">{{ __('dashboard.my_due_soon_cards') }}</h3>
-                @forelse($myDueSoonCards as $card)
-                    <a href="{{ $card['url'] }}" class="mt-3 flex items-center justify-between gap-3 text-xs hover:text-brand-600">
-                        <span class="truncate text-gray-800">{{ $card['title'] }} <span class="text-muted">({{ $card['board_name'] }})</span></span>
-                        <span class="shrink-0 font-medium text-amber-700">{{ $card['due_at']?->format('d/m H:i') }}</span>
-                    </a>
-                @empty
-                    <p class="mt-3 text-xs text-muted">{{ __('dashboard.no_due_soon_cards') }}</p>
-                @endforelse
+                <div class="mt-3 space-y-3">
+                    @forelse ($myDueSoonCards as $card)
+                        <a href="{{ $card['url'] }}" class="flex items-center justify-between gap-3 text-xs transition-ui hover:text-brand-600">
+                            <span class="truncate text-gray-800">{{ $card['title'] }} <span class="text-muted">({{ $card['board_name'] }})</span></span>
+                            <span class="shrink-0 font-medium text-amber-700">{{ $card['due_at']?->format('d/m H:i') }}</span>
+                        </a>
+                    @empty
+                        <p class="text-xs text-muted">{{ __('dashboard.no_due_soon_cards') }}</p>
+                    @endforelse
+                </div>
             </x-card>
         </div>
 
-        <!-- 5 Permohonan Terkini & 3 Memo Terbaru -->
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <!-- 5 Permohonan Terkini -->
+        <!-- Permohonan Terkini & Memo Terbaru -->
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <x-card :padding="false">
-                <div class="border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+                <x-slot name="header">
                     <h3 class="text-base font-semibold text-gray-900">{{ __('dashboard.my_recent_requests') }}</h3>
-                </div>
+                </x-slot>
                 <div class="divide-y divide-gray-100">
                     @forelse ($recentRequests as $item)
-                        <a href="{{ $item['url'] }}" class="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-gray-50/80 transition">
-                            <div class="min-w-0">
-                                <p class="text-sm font-semibold text-gray-900 truncate">{{ $item['title'] }}</p>
-                                <p class="text-xs text-ink">
-                                    {{ $item['type'] === 'leave' ? __('dashboard.type_leave') : __('dashboard.type_claim') }}
-                                    &middot; {{ $item['subtitle'] }}
-                                </p>
+                        <a href="{{ $item['url'] }}" class="flex items-center justify-between gap-4 px-6 py-3.5 transition-ui hover:bg-gray-50/80">
+                            <div class="flex min-w-0 items-center gap-3">
+                                <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-muted">
+                                    <x-nav-icon :name="$item['type'] === 'leave' ? 'calendar-days' : 'receipt'" class="h-4 w-4" />
+                                </span>
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-semibold text-gray-900">{{ $item['title'] }}</p>
+                                    <p class="text-xs text-ink">
+                                        {{ $item['type'] === 'leave' ? __('dashboard.type_leave') : __('dashboard.type_claim') }}
+                                        &middot; {{ $item['subtitle'] }}
+                                    </p>
+                                </div>
                             </div>
                             <x-badge :status="$item['status']">
                                 {{ __('status.'.$item['status']) }}
                             </x-badge>
                         </a>
                     @empty
-                        <div class="px-6 py-8 text-center text-sm text-ink">
-                            {{ __('dashboard.no_recent_requests') }}
-                        </div>
+                        <x-empty-state compact icon="inbox" :title="__('dashboard.no_recent_requests')" />
                     @endforelse
                 </div>
             </x-card>
 
-            <!-- 3 Memo Terbaru -->
             <x-card :padding="false">
-                <div class="border-b border-gray-200 px-6 py-4 flex items-center justify-between">
-                    <h3 class="text-base font-semibold text-gray-900">{{ __('dashboard.latest_memos') }}</h3>
-                    @if ($canAccessMemo)
-                        <a href="{{ route('modules.memo') }}" class="text-xs font-medium text-brand-600 hover:text-brand-700">
-                            {{ __('dashboard.view_all') }} &rarr;
-                        </a>
-                    @endif
-                </div>
+                <x-slot name="header">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base font-semibold text-gray-900">{{ __('dashboard.latest_memos') }}</h3>
+                        @if ($canAccessMemo)
+                            <a href="{{ route('modules.memo') }}" class="text-xs font-medium text-brand-600 hover:text-brand-700">{{ __('dashboard.view_all') }} &rarr;</a>
+                        @endif
+                    </div>
+                </x-slot>
                 <div class="divide-y divide-gray-100">
                     @if (! $canAccessMemo)
-                        <div class="px-6 py-8 text-center text-sm text-ink">
-                            {{ __('dashboard.no_memo_access') }}
-                        </div>
+                        <x-empty-state compact icon="folder" :title="__('dashboard.no_memo_access')" />
                     @else
                         @forelse ($latestMemos as $memo)
-                            <a href="{{ route('memos.show', $memo) }}" class="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-gray-50/80 transition">
+                            <a href="{{ route('memos.show', $memo) }}" class="flex items-center justify-between gap-4 px-6 py-3.5 transition-ui hover:bg-gray-50/80">
                                 <div class="min-w-0">
-                                    <p class="text-sm font-semibold text-gray-900 truncate">{{ $memo->title }}</p>
-                                    <p class="text-xs text-ink">
-                                        {{ $memo->ref_no }} &middot; {{ $memo->memo_date->format('d/m/Y') }}
-                                    </p>
+                                    <p class="truncate text-sm font-semibold text-gray-900">{{ $memo->title }}</p>
+                                    <p class="text-xs text-ink">{{ $memo->ref_no }} &middot; {{ $memo->memo_date->format('d/m/Y') }}</p>
                                 </div>
                                 <x-badge status="brand">{{ $memo->category }}</x-badge>
                             </a>
                         @empty
-                            <div class="px-6 py-8 text-center text-sm text-ink">
-                                {{ __('dashboard.no_memos') }}
-                            </div>
+                            <x-empty-state compact icon="folder" :title="__('dashboard.no_memos')" />
                         @endforelse
                     @endif
                 </div>

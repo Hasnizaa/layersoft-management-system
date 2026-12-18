@@ -3,9 +3,14 @@
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Http\Request;
 
 class NavigationService
 {
+    public function __construct(
+        private readonly NavigationBadgeService $badges,
+    ) {}
+
     /**
      * Build grouped sidebar navigation items permitted for the given user.
      *
@@ -34,6 +39,10 @@ class NavigationService
                     continue;
                 }
 
+                if (! empty($item['badge'])) {
+                    $item['badge_count'] = $this->badges->count($item['badge'], $user);
+                }
+
                 $visibleItems[] = $item;
             }
 
@@ -47,6 +56,56 @@ class NavigationService
         }
 
         return $grouped;
+    }
+
+    /**
+     * Breadcrumb trail for the current request (Dashboard is always the root).
+     *
+     * @return list<array{label: string, url: string|null}>
+     */
+    public function breadcrumb(Request $request, User $user): array
+    {
+        $routeName = (string) ($request->route()?->getName() ?? '');
+
+        if ($routeName === '' || $routeName === 'dashboard') {
+            return [];
+        }
+
+        $crumbs = [['label' => __('nav.dashboard'), 'url' => route('dashboard')]];
+
+        $special = [
+            'notifications.*' => ['label' => __('notifications.page.title'), 'url' => route('notifications.index')],
+            'settings.notifications.*' => ['label' => __('notifications.settings.title'), 'url' => route('settings.notifications.edit')],
+            'profile.*' => ['label' => __('header.profile'), 'url' => route('profile.edit')],
+        ];
+
+        foreach ($special as $pattern => $crumb) {
+            if ($request->routeIs($pattern)) {
+                $crumbs[] = $crumb;
+
+                return $crumbs;
+            }
+        }
+
+        $groupLabels = config('navigation.groups', []);
+
+        foreach (config('navigation.items', []) as $item) {
+            $patterns = $item['active_routes'] ?? [$item['route']];
+            if (! $request->routeIs(...$patterns)) {
+                continue;
+            }
+
+            $groupKey = $item['group'] ?? null;
+            if ($groupKey && isset($groupLabels[$groupKey])) {
+                $crumbs[] = ['label' => __($groupLabels[$groupKey]), 'url' => null];
+            }
+
+            $crumbs[] = ['label' => __($item['label']), 'url' => null];
+
+            return $crumbs;
+        }
+
+        return $crumbs;
     }
 
     /**

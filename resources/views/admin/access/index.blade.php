@@ -53,8 +53,8 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="{{ count($modules) + 1 }}" class="px-4 py-10 text-center text-ink">
-                        {{ __('No non-admin users found.') }}
+                    <td colspan="{{ count($modules) + 1 }}" class="px-4 py-4">
+                        <x-empty-state compact icon="inbox" :title="__('No non-admin users found.')" />
                     </td>
                 </tr>
             @endforelse

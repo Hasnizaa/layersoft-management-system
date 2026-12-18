@@ -115,6 +115,7 @@ class LeaveService
         $admins = User::query()
             ->where('is_admin', true)
             ->where('is_active', true)
+            ->where('id', '!=', $user->id)
             ->get();
 
         if ($admins->isNotEmpty()) {

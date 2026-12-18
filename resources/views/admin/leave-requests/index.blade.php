@@ -123,8 +123,8 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5" class="px-4 py-10 text-center text-ink">
-                        {{ __('No leave requests found.') }}
+                    <td colspan="5" class="px-4 py-4">
+                        <x-empty-state compact icon="calendar" :title="__('No leave requests found.')" />
                     </td>
                 </tr>
             @endforelse

@@ -102,8 +102,8 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" class="px-4 py-10 text-center text-ink">
-                        {{ __('No users found.') }}
+                    <td colspan="7" class="px-4 py-4">
+                        <x-empty-state compact icon="inbox" :title="__('No users found.')" />
                     </td>
                 </tr>
             @endforelse

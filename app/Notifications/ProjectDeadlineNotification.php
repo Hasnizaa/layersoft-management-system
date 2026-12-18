@@ -3,44 +3,38 @@
 namespace App\Notifications;
 
 use App\Models\Board;
-use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class ProjectDeadlineNotification extends Notification
+class ProjectDeadlineNotification extends AppNotification
 {
-    use Queueable;
-
     public function __construct(
         public readonly Board $board,
         public readonly string $phase,
     ) {}
 
-    public function via(object $notifiable): array
+    public function eventKey(): string
     {
-        return ['database', 'mail'];
+        return 'project.deadline_near';
     }
 
-    public function toMail(object $notifiable): MailMessage
+    protected function title(object $notifiable): string
     {
-        $locale = $notifiable->locale ?? app()->getLocale();
-        $due = $this->board->end_date?->format('d/m/Y') ?? '';
-        $isOverdue = $this->phase === 'overdue';
-        $subject = __($isOverdue ? 'projects.project_overdue_subject' : 'projects.project_due_soon_subject', ['board' => $this->board->name], $locale);
-        $body = __($isOverdue ? 'projects.project_overdue_body' : 'projects.project_due_soon_body', ['board' => $this->board->name, 'due' => $due], $locale);
-
-        return (new MailMessage)
-            ->subject($subject)
-            ->greeting(__('notifications.greeting', ['name' => $notifiable->name], $locale))
-            ->line($body)
-            ->action(__('projects.open_board', [], $locale), route('projects.boards.show', $this->board))
-            ->line(__('notifications.thank_you', [], $locale));
+        return $this->isOverdue()
+            ? __('projects.project_overdue_subject', ['board' => $this->board->name])
+            : __('projects.project_due_soon_subject', ['board' => $this->board->name]);
     }
 
-    public function toArray(object $notifiable): array
+    protected function body(object $notifiable): string
     {
-        $due = $this->board->end_date?->format('d/m/Y') ?? '';
-        $isOverdue = $this->phase === 'overdue';
+        return $this->message();
+    }
+
+    protected function url(object $notifiable): string
+    {
+        return route('projects.boards.show', $this->board);
+    }
+
+    protected function extraData(object $notifiable): array
+    {
         return [
             'type' => 'project_deadline',
             'phase' => $this->phase,
@@ -48,11 +42,30 @@ class ProjectDeadlineNotification extends Notification
             'board_deadline_id' => $this->board->id,
             'board_name' => $this->board->name,
             'due_date' => $this->board->end_date?->format('Y-m-d'),
-            'url' => route('projects.boards.show', $this->board),
-            'message' => __($isOverdue ? 'projects.project_overdue_body' : 'projects.project_due_soon_body', [
-                'board' => $this->board->name,
-                'due' => $due,
-            ], $notifiable->locale ?? app()->getLocale()),
         ];
+    }
+
+    protected function mailSubject(object $notifiable): string
+    {
+        return $this->title($notifiable);
+    }
+
+    protected function mailAction(object $notifiable): ?array
+    {
+        return ['label' => __('projects.open_board'), 'url' => $this->url($notifiable)];
+    }
+
+    private function message(): string
+    {
+        $due = $this->board->end_date?->format('d/m/Y') ?? '';
+
+        return $this->isOverdue()
+            ? __('projects.project_overdue_body', ['board' => $this->board->name, 'due' => $due])
+            : __('projects.project_due_soon_body', ['board' => $this->board->name, 'due' => $due]);
+    }
+
+    private function isOverdue(): bool
+    {
+        return $this->phase === 'overdue';
     }
 }

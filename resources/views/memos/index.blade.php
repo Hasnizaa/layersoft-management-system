@@ -101,8 +101,8 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="5" class="px-4 py-10 text-center text-ink">
-                        {{ __('memos.empty') }}
+                    <td colspan="5" class="px-4 py-4">
+                        <x-empty-state compact icon="folder" :title="__('memos.empty')" />
                     </td>
                 </tr>
             @endforelse

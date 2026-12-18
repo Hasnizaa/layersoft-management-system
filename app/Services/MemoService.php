@@ -4,12 +4,14 @@ namespace App\Services;
 
 use App\Models\Memo;
 use App\Models\User;
+use App\Notifications\MemoPublishedNotification;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -83,7 +85,7 @@ class MemoService
     {
         $filePath = $this->uploadStorage->store($file, 'memos');
 
-        return Memo::create([
+        $memo = Memo::create([
             'ref_no' => $data['ref_no'],
             'title' => $data['title'],
             'memo_date' => $data['memo_date'],
@@ -93,6 +95,10 @@ class MemoService
             'file_path' => $filePath,
             'uploaded_by' => $uploader->id,
         ]);
+
+        $this->notifyPublished($memo, $uploader);
+
+        return $memo;
     }
 
     /**
@@ -125,7 +131,31 @@ class MemoService
         $memo->file_path = $this->generatePdf($memo);
         $memo->save();
 
-        return $memo->refresh();
+        $memo = $memo->refresh();
+        $this->notifyPublished($memo, $uploader);
+
+        return $memo;
+    }
+
+    /**
+     * Notify every active user with memo access, excluding the publisher.
+     */
+    private function notifyPublished(Memo $memo, User $uploader): void
+    {
+        $recipients = User::query()
+            ->where('is_active', true)
+            ->where('id', '!=', $uploader->id)
+            ->where(function (Builder $query): void {
+                $query->where('is_admin', true)
+                    ->orWhereHas('modulePermissions', function (Builder $permission): void {
+                        $permission->where('module', 'memo')->where('can_view', true);
+                    });
+            })
+            ->get();
+
+        if ($recipients->isNotEmpty()) {
+            Notification::send($recipients, new MemoPublishedNotification($memo));
+        }
     }
 
     /**

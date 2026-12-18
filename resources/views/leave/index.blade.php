@@ -103,8 +103,12 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" class="px-4 py-10 text-center text-ink">
-                        {{ __('No leave requests found.') }}
+                    <td colspan="7" class="px-4 py-4">
+                        <x-empty-state compact icon="calendar" :title="__('No leave requests found.')">
+                            <x-slot name="action">
+                                <x-button variant="primary" size="sm" :href="route('leave.create')">{{ __('Apply for Leave') }}</x-button>
+                            </x-slot>
+                        </x-empty-state>
                     </td>
                 </tr>
             @endforelse

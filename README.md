@@ -81,3 +81,29 @@ Example (command line):
 ```powershell
 schtasks /Create /SC MINUTE /MO 1 /TN "Layersoft Schedule Run" /TR "php C:\laragon\www\layersoft\artisan schedule:run" /F
 ```
+
+### Queue (e-mail notifications)
+
+E-mail notifications are queued so HTTP requests are not blocked by SMTP latency.
+The project default is `QUEUE_CONNECTION=database` (see `config/queue.php`).
+
+Run a worker while developing:
+
+```powershell
+php artisan queue:work
+```
+
+Keep it running in a separate terminal. On Windows you can also use `php artisan queue:listen`
+while editing notification code (it reloads changed code between jobs), or register
+`queue:work` as a Task Scheduler task / service in production.
+
+For quick local development you may set `QUEUE_CONNECTION=sync` in `.env`; jobs then run
+immediately inside the request. Do not use `sync` in production.
+
+### Mail
+
+Configure `MAIL_*` in `.env` (see `.env.example` for a Mailtrap sandbox example and a
+company SMTP block). `MAIL_MAILER=log` writes messages to `storage/logs/laravel.log` and
+`MAIL_MAILER=array` keeps them in memory - useful for tests, but nothing is delivered.
+The admin page **Mail Settings** shows the active configuration (never the password)
+and can send a test e-mail.

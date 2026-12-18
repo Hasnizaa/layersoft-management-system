@@ -35,9 +35,8 @@
         </form>
     </x-card>
 
-    <x-card :padding="false">
         <x-table>
-            <thead class="bg-gray-50 text-xs uppercase text-ink">
+            <x-slot name="head">
                 <tr>
                     <th class="px-6 py-3.5 text-left font-semibold">{{ __('customers.name') }}</th>
                     <th class="px-6 py-3.5 text-left font-semibold">{{ __('customers.contact_person') }}</th>
@@ -45,8 +44,7 @@
                     <th class="px-6 py-3.5 text-center font-semibold">{{ __('customers.documents_count') }}</th>
                     <th class="px-6 py-3.5 text-right font-semibold">{{ __('documents.actions') }}</th>
                 </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-200 bg-white text-sm">
+            </x-slot>
                 @forelse ($customers as $customer)
                     <tr class="hover:bg-gray-50/70">
                         <td class="px-6 py-4">
@@ -87,18 +85,16 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="px-6 py-10 text-center text-ink">
-                            {{ __('customers.empty') }}
+                        <td colspan="5" class="px-6 py-4">
+                            <x-empty-state compact icon="inbox" :title="__('customers.empty')" />
                         </td>
                     </tr>
                 @endforelse
-            </tbody>
-        </x-table>
 
-        @if ($customers->hasPages())
-            <div class="border-t border-gray-200 px-6 py-4">
-                {{ $customers->links() }}
-            </div>
-        @endif
-    </x-card>
+            @if ($customers->hasPages())
+                <x-slot name="footer">
+                    {{ $customers->links() }}
+                </x-slot>
+            @endif
+        </x-table>
 </x-app-layout>

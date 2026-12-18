@@ -3,40 +3,57 @@
 namespace App\Notifications;
 
 use App\Models\Ticket;
-use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
 
-class TicketSlaReminderNotification extends Notification
+class TicketSlaReminderNotification extends AppNotification
 {
-    use Queueable;
-
     public function __construct(public readonly Ticket $ticket) {}
 
-    public function via(object $notifiable): array
+    public function eventKey(): string
     {
-        return ['database', 'mail'];
+        return 'ticket.sla_breach';
     }
 
-    public function toMail(object $notifiable): MailMessage
+    protected function title(object $notifiable): string
     {
-        $locale = $notifiable->locale ?? app()->getLocale();
-        return (new MailMessage)
-            ->subject(__('helpdesk.mail_sla_subject', ['number' => $this->ticket->number], $locale))
-            ->greeting(__('notifications.greeting', ['name' => $notifiable->name], $locale))
-            ->line(__('helpdesk.mail_sla_line', ['number' => $this->ticket->number, 'subject' => $this->ticket->subject], $locale))
-            ->action(__('helpdesk.view_ticket', [], $locale), route('helpdesk.tickets.show', $this->ticket));
+        return __('helpdesk.mail_sla_subject', ['number' => $this->ticket->number]);
     }
 
-    public function toArray(object $notifiable): array
+    protected function body(object $notifiable): string
     {
-        $locale = $notifiable->locale ?? app()->getLocale();
+        return __('helpdesk.notify_sla', ['number' => $this->ticket->number]);
+    }
+
+    protected function url(object $notifiable): string
+    {
+        return route('helpdesk.tickets.show', $this->ticket);
+    }
+
+    protected function extraData(object $notifiable): array
+    {
         return [
             'type' => 'ticket_sla',
             'ticket_id' => $this->ticket->id,
             'ticket_number' => $this->ticket->number,
-            'url' => route('helpdesk.tickets.show', $this->ticket),
-            'message' => __('helpdesk.notify_sla', ['number' => $this->ticket->number], $locale),
         ];
+    }
+
+    protected function mailSubject(object $notifiable): string
+    {
+        return __('helpdesk.mail_sla_subject', ['number' => $this->ticket->number]);
+    }
+
+    protected function mailLines(object $notifiable): array
+    {
+        return [
+            __('helpdesk.mail_sla_line', [
+                'number' => $this->ticket->number,
+                'subject' => $this->ticket->subject,
+            ]),
+        ];
+    }
+
+    protected function mailAction(object $notifiable): ?array
+    {
+        return ['label' => __('helpdesk.view_ticket'), 'url' => $this->url($notifiable)];
     }
 }

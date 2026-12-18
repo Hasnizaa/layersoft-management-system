@@ -36,13 +36,13 @@
         </header>
 
         <!-- Kandungan Utama (Kad Lebar) -->
-        <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        <main class="page-enter flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
             {{ $slot }}
         </main>
 
         <!-- Footer Kecil -->
         <footer class="w-full bg-white border-t border-gray-200/80 py-6 text-center text-xs text-gray-500">
-            &copy; 2026 Layersoft Solution (M) Sdn Bhd
+            &copy; {{ date('Y') }} {{ config('company.name') }}
         </footer>
     </body>
 </html>

@@ -16,37 +16,29 @@
     </x-page-header>
 
     {{-- Tabs: ALL | QUO | INV | DN | DO --}}
-    <div class="mb-5 border-b border-gray-200">
-        <nav class="-mb-px flex flex-wrap gap-2 sm:gap-6" aria-label="Tabs">
-            @php
-                $tabs = [
-                    'ALL' => __('documents.tabs.all'),
-                    'QUO' => __('documents.types.QUO'),
-                    'INV' => __('documents.types.INV'),
-                    'DN' => __('documents.types.DN'),
-                    'DO' => __('documents.types.DO'),
-                ];
-            @endphp
-            @foreach ($tabs as $tabKey => $tabLabel)
-                @php
-                    $isActive = $activeType === $tabKey;
-                    $tabUrl = route('modules.documents', array_filter([
-                        'type' => $tabKey !== 'ALL' ? $tabKey : null,
-                        'search' => $search !== '' ? $search : null,
-                        'year' => $selectedYear ?: null,
-                        'status' => $selectedStatus ?: null,
-                        'all_revisions' => $showAllRevisions ? 1 : null,
-                    ]));
-                @endphp
-                <a
-                    href="{{ $tabUrl }}"
-                    class="whitespace-nowrap border-b-2 px-2 py-3 text-sm font-medium transition {{ $isActive ? 'border-brand-500 text-brand-600' : 'border-transparent text-ink hover:border-gray-300 hover:text-gray-800' }}"
-                >
-                    {{ $tabLabel }}
-                </a>
-            @endforeach
-        </nav>
-    </div>
+    @php
+        $tabs = [
+            'ALL' => __('documents.tabs.all'),
+            'QUO' => __('documents.types.QUO'),
+            'INV' => __('documents.types.INV'),
+            'DN' => __('documents.types.DN'),
+            'DO' => __('documents.types.DO'),
+        ];
+
+        $tabItems = collect($tabs)->map(fn (string $tabLabel, string $tabKey): array => [
+            'label' => $tabLabel,
+            'href' => route('modules.documents', array_filter([
+                'type' => $tabKey !== 'ALL' ? $tabKey : null,
+                'search' => $search !== '' ? $search : null,
+                'year' => $selectedYear ?: null,
+                'status' => $selectedStatus ?: null,
+                'all_revisions' => $showAllRevisions ? 1 : null,
+            ])),
+            'active' => $activeType === $tabKey,
+        ])->values()->all();
+    @endphp
+
+    <x-tabs variant="underline" class="mb-5" :tabs="$tabItems" />
 
     {{-- Filters --}}
     <x-card class="mb-6">
@@ -112,20 +104,19 @@
     </x-card>
 
     {{-- Table --}}
-    <x-card :padding="false">
-        <x-table>
-            <thead class="bg-gray-50 text-xs uppercase text-ink">
-                <tr>
-                    <th class="px-6 py-3.5 text-left font-semibold">{{ __('documents.number') }}</th>
-                    <th class="px-6 py-3.5 text-left font-semibold">{{ __('documents.customer') }}</th>
-                    <th class="px-6 py-3.5 text-left font-semibold">{{ __('documents.subject') }}</th>
-                    <th class="px-6 py-3.5 text-left font-semibold">{{ __('documents.date') }}</th>
-                    <th class="px-6 py-3.5 text-right font-semibold">{{ __('documents.total') }}</th>
-                    <th class="px-6 py-3.5 text-center font-semibold">{{ __('documents.status') }}</th>
-                    <th class="px-6 py-3.5 text-right font-semibold">{{ __('documents.actions') }}</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-200 bg-white text-sm">
+    <x-table>
+        <x-slot name="head">
+            <tr>
+                <th class="px-6 py-3.5 text-left font-semibold">{{ __('documents.number') }}</th>
+                <th class="px-6 py-3.5 text-left font-semibold">{{ __('documents.customer') }}</th>
+                <th class="px-6 py-3.5 text-left font-semibold">{{ __('documents.subject') }}</th>
+                <th class="px-6 py-3.5 text-left font-semibold">{{ __('documents.date') }}</th>
+                <th class="px-6 py-3.5 text-right font-semibold">{{ __('documents.total') }}</th>
+                <th class="px-6 py-3.5 text-center font-semibold">{{ __('documents.status') }}</th>
+                <th class="px-6 py-3.5 text-right font-semibold">{{ __('documents.actions') }}</th>
+            </tr>
+        </x-slot>
+
                 @forelse ($documents as $doc)
                     <tr class="hover:bg-gray-50/70 {{ $doc->isVoid() ? 'bg-rose-50/30' : '' }}">
                         <td class="px-6 py-4 whitespace-nowrap">
@@ -174,18 +165,16 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="px-6 py-10 text-center text-ink">
-                            {{ __('documents.empty') }}
+                        <td colspan="7" class="px-6 py-4">
+                            <x-empty-state compact icon="folder" :title="__('documents.empty')" />
                         </td>
                     </tr>
                 @endforelse
-            </tbody>
-        </x-table>
 
         @if ($documents->hasPages())
-            <div class="border-t border-gray-200 px-6 py-4">
+            <x-slot name="footer">
                 {{ $documents->links() }}
-            </div>
+            </x-slot>
         @endif
-    </x-card>
+    </x-table>
 </x-app-layout>

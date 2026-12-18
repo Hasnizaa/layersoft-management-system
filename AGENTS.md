@@ -90,3 +90,14 @@ Sistem pengurusan dalaman untuk staff Layersoft. Baca fail ini sepenuhnya sebelu
   - Integrasi Kalendar Sistem: `ProjectTimelineProvider` menjana event board, milestone dan (secara opt-in) kad. Event kad lalai **OFF**; toggles disimpan dalam `localStorage` dan flag `include_project_cards=1` dihantar ke `GET /calendar/events` bila diaktifkan. Klik event projek/milestone/kad terus ke board (atau kad) berdasarkan `url` event.
   - Peringatan `projects:notify-due` menghantar notifikasi database + emel sekali bagi setiap fasa (`due_soon`/`overdue`) untuk kad, milestone dan tarikh akhir board; deduplikasi berdasarkan `type + id + phase` pada `data` notifikasi. Penerima: ahli board, owner dan admin aktif untuk milestone/tarikh akhir board.
   - Dokumentasi P3 ini mesti kekal selari dengan `lang/en.json`, `lang/ms.json`, migrasi dan feature test `ProjectTimelineTest.php`.
+
+## Notifikasi bersatu (dalam sistem + emel)
+- SEMUA notifikasi dalaman mesti melalui kelas asas `AppNotification` (`app/Notifications/AppNotification.php`) dan acaranya mesti didaftarkan dalam `config/notifications.php` (`events`). Jangan hantar `Notification`/`MailMessage` mentah dari service atau controller.
+- Setiap acara mempunyai: `key`, `group` (modul), `label_key`, `description_key`, `audience` (`admin`|`user`|`both`), `default_channels` (`database`, `mail`) dan `locked` (acara wajib yang tidak boleh dimatikan).
+- Kelas notifikasi mesti melaksanakan `eventKey()`, `title()`, `body()` dan `url()`; tambah `extraData()` jika perlu metadata. Muatan database piawai: `event`, `title`, `body`, `url`, `icon`, `module` (+ metadata).
+- Pilihan pengguna disimpan dalam `notification_preferences` dan diselesaikan oleh `NotificationPreferenceService::channelsFor()` (lalai config -> override pengguna -> locked). Jangan baca pilihan terus dari DB di dalam notifikasi.
+- Penerima tidak termasuk pelaku. Emel kepada klien Meja Bantuan (bukan pengguna sistem, `Notification::route('mail', ...)`) sentiasa dihantar dan tidak tertakluk kepada pilihan.
+- Emel melalui queue (`AppNotification` implements `ShouldQueue`). Jalankan `php artisan queue:work` (Windows: terminal berasingan atau Task Scheduler). Untuk dev pantas boleh `QUEUE_CONNECTION=sync`; jangan guna `sync` di production.
+- Templat emel berjenama berada di `resources/views/vendor/mail` dan `resources/views/vendor/notifications`; subjek mesti berawalan `[Layersoft]`. Kemas kini versi HTML dan teks serentak.
+- UI berkaitan: loceng header (`partials/notifications-menu`), `/notifications`, `/settings/notifications`, dan `/admin/mail-settings` (admin). Semua teks guna `__()` dengan kunci `lang/en.json` dan `lang/ms.json` sepadan.
+- Konfigurasi `MAIL_*` hanya di `.env`/`.env.example`. JANGAN sesekali log atau paparkan `MAIL_PASSWORD`; halaman Mail Settings hanya menunjukkan konfigurasi selamat dan menghantar emel ujian melalui throttle.
